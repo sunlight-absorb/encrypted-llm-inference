@@ -1,0 +1,363 @@
+{
+  "metadata": {
+    "backend": "openfhe",
+    "model": "roneneldan/TinyStories-1M",
+    "model_short": "1M",
+    "prompt": "Once upon a time",
+    "tokens": 5,
+    "policies": [
+      "all",
+      "attention",
+      "mlp",
+      "lm_head",
+      "no_lm_head",
+      "all+fuse_qkv"
+    ],
+    "command": "uv run --locked python scripts/bench_split.py --backend openfhe --model roneneldan/TinyStories-1M --policies all,attention,mlp,lm_head,no_lm_head,all+fuse_qkv --tokens 5 --prompt \"Once upon a time\"",
+    "network_profiles": {
+      "localhost": {
+        "rtt_s": 0.0,
+        "bandwidth_bytes_per_s": null
+      },
+      "lan": {
+        "rtt_s": 0.0005,
+        "bandwidth_bytes_per_s": 125000000.0
+      },
+      "wan": {
+        "rtt_s": 0.03,
+        "bandwidth_bytes_per_s": 12500000.0
+      }
+    }
+  },
+  "reference": {
+    "prompt_tokens": 4,
+    "token_ids": [
+      11,
+      612,
+      373,
+      257,
+      1310
+    ],
+    "continuation": ", there was a little",
+    "prefill_s": 0.013450572034344077,
+    "warm_s_per_token": 0.0024398647365160286,
+    "total_linear_flops_per_token": 7222400,
+    "total_linear_params": 3612736
+  },
+  "policies": [
+    {
+      "policy": "all",
+      "base_policy": "all",
+      "fuse_qkv": false,
+      "encrypted_layers": 49,
+      "client_linear_layers": 0,
+      "setup_keygen_s": 0.06891933199949563,
+      "setup_encoding_s": 1.4403393665561453,
+      "setup_encoded_plaintexts": 552,
+      "calls_per_token": 49,
+      "round_trips_per_token": 49,
+      "rotations_per_token": 479,
+      "plain_mults_per_token": 512,
+      "encryptions_per_token": 49,
+      "decryptions_per_token": 71,
+      "prefill_s": 48.5379022519337,
+      "warm_emissions": 4,
+      "warm_s": 12.238799469982041,
+      "warm_server_s": 10.932494309759932,
+      "warm_encrypt_s": 0.5042226733348798,
+      "warm_decrypt_s": 0.7715484565705992,
+      "warm_client_other_s": 0.03053403031663038,
+      "bytes_up_per_token": 51434369,
+      "bytes_down_per_token": 55929753,
+      "total_bytes_per_token": 107364122,
+      "traffic_source": "measured_openfhe_serialize",
+      "ciphertext_sizes_bytes": {
+        "input_bytes": 1049681,
+        "output_bytes_by_method": {
+          "A": 787743,
+          "B": 787743
+        },
+        "source": "measured_openfhe_serialize"
+      },
+      "modeled_latency_s": {
+        "localhost": 12.238799469982041,
+        "lan": 13.12221244598204,
+        "wan": 22.297929229982042
+      },
+      "client_linear_flops_per_token": 0,
+      "client_linear_params": 0,
+      "greedy_matches": 5,
+      "tokens_requested": 5,
+      "greedy_match_all": true,
+      "token_ids": [
+        11,
+        612,
+        373,
+        257,
+        1310
+      ],
+      "continuation": ", there was a little"
+    },
+    {
+      "policy": "attention",
+      "base_policy": "attention",
+      "fuse_qkv": false,
+      "encrypted_layers": 32,
+      "client_linear_layers": 17,
+      "setup_keygen_s": 0.0888226079987362,
+      "setup_encoding_s": 0.08105802210047841,
+      "setup_encoded_plaintexts": 40,
+      "calls_per_token": 32,
+      "round_trips_per_token": 32,
+      "rotations_per_token": 192,
+      "plain_mults_per_token": 32,
+      "encryptions_per_token": 32,
+      "decryptions_per_token": 32,
+      "prefill_s": 20.23018988093827,
+      "warm_emissions": 4,
+      "warm_s": 4.909169411723269,
+      "warm_server_s": 4.1554342373565305,
+      "warm_encrypt_s": 0.3608015308273025,
+      "warm_decrypt_s": 0.3647021750512067,
+      "warm_client_other_s": 0.02823146848822944,
+      "bytes_up_per_token": 33589792,
+      "bytes_down_per_token": 25207776,
+      "total_bytes_per_token": 58797568,
+      "traffic_source": "measured_openfhe_serialize",
+      "ciphertext_sizes_bytes": {
+        "input_bytes": 1049681,
+        "output_bytes_by_method": {
+          "A": 787743
+        },
+        "source": "measured_openfhe_serialize"
+      },
+      "modeled_latency_s": {
+        "localhost": 4.909169411723269,
+        "lan": 5.395549955723269,
+        "wan": 10.57297485172327
+      },
+      "client_linear_flops_per_token": 6959744,
+      "client_linear_params": 3481152,
+      "greedy_matches": 5,
+      "tokens_requested": 5,
+      "greedy_match_all": true,
+      "token_ids": [
+        11,
+        612,
+        373,
+        257,
+        1310
+      ],
+      "continuation": ", there was a little"
+    },
+    {
+      "policy": "mlp",
+      "base_policy": "mlp",
+      "fuse_qkv": false,
+      "encrypted_layers": 16,
+      "client_linear_layers": 33,
+      "setup_keygen_s": 0.06909785803873092,
+      "setup_encoding_s": 0.19239510386250913,
+      "setup_encoded_plaintexts": 64,
+      "calls_per_token": 16,
+      "round_trips_per_token": 16,
+      "rotations_per_token": 224,
+      "plain_mults_per_token": 32,
+      "encryptions_per_token": 16,
+      "decryptions_per_token": 32,
+      "prefill_s": 10.14246597699821,
+      "warm_emissions": 4,
+      "warm_s": 1.1739603227179032,
+      "warm_server_s": 0.9002652882190887,
+      "warm_encrypt_s": 0.09650896623497829,
+      "warm_decrypt_s": 0.17085682100150734,
+      "warm_client_other_s": 0.006329247262328863,
+      "bytes_up_per_token": 16794896,
+      "bytes_down_per_token": 25207776,
+      "total_bytes_per_token": 42002672,
+      "traffic_source": "measured_openfhe_serialize",
+      "ciphertext_sizes_bytes": {
+        "input_bytes": 1049681,
+        "output_bytes_by_method": {
+          "A": 787743
+        },
+        "source": "measured_openfhe_serialize"
+      },
+      "modeled_latency_s": {
+        "localhost": 1.1739603227179032,
+        "lan": 1.5179816987179031,
+        "wan": 5.014174082717903
+      },
+      "client_linear_flops_per_token": 6695552,
+      "client_linear_params": 3348032,
+      "greedy_matches": 5,
+      "tokens_requested": 5,
+      "greedy_match_all": true,
+      "token_ids": [
+        11,
+        612,
+        373,
+        257,
+        1310
+      ],
+      "continuation": ", there was a little"
+    },
+    {
+      "policy": "lm_head",
+      "base_policy": "lm_head",
+      "fuse_qkv": false,
+      "encrypted_layers": 1,
+      "client_linear_layers": 48,
+      "setup_keygen_s": 0.042839936912059784,
+      "setup_encoding_s": 1.0906408010050654,
+      "setup_encoded_plaintexts": 448,
+      "calls_per_token": 1,
+      "round_trips_per_token": 1,
+      "rotations_per_token": 63,
+      "plain_mults_per_token": 448,
+      "encryptions_per_token": 1,
+      "decryptions_per_token": 7,
+      "prefill_s": 6.6687169370707124,
+      "warm_emissions": 4,
+      "warm_s": 1.0412981207191478,
+      "warm_server_s": 0.9975983917538542,
+      "warm_encrypt_s": 0.005411414516856894,
+      "warm_decrypt_s": 0.036052374984137714,
+      "warm_client_other_s": 0.0022359394642990083,
+      "bytes_up_per_token": 1049681,
+      "bytes_down_per_token": 5514201,
+      "total_bytes_per_token": 6563882,
+      "traffic_source": "measured_openfhe_serialize",
+      "ciphertext_sizes_bytes": {
+        "input_bytes": 1049681,
+        "output_bytes_by_method": {
+          "B": 787743
+        },
+        "source": "measured_openfhe_serialize"
+      },
+      "modeled_latency_s": {
+        "localhost": 1.0412981207191478,
+        "lan": 1.0943091767191477,
+        "wan": 1.596408680719148
+      },
+      "client_linear_flops_per_token": 789504,
+      "client_linear_params": 396288,
+      "greedy_matches": 5,
+      "tokens_requested": 5,
+      "greedy_match_all": true,
+      "token_ids": [
+        11,
+        612,
+        373,
+        257,
+        1310
+      ],
+      "continuation": ", there was a little"
+    },
+    {
+      "policy": "no_lm_head",
+      "base_policy": "no_lm_head",
+      "fuse_qkv": false,
+      "encrypted_layers": 48,
+      "client_linear_layers": 1,
+      "setup_keygen_s": 0.047098625102080405,
+      "setup_encoding_s": 0.17706185823772103,
+      "setup_encoded_plaintexts": 104,
+      "calls_per_token": 48,
+      "round_trips_per_token": 48,
+      "rotations_per_token": 416,
+      "plain_mults_per_token": 64,
+      "encryptions_per_token": 48,
+      "decryptions_per_token": 64,
+      "prefill_s": 22.718716206029058,
+      "warm_emissions": 4,
+      "warm_s": 9.18547460748232,
+      "warm_server_s": 8.073219955374952,
+      "warm_encrypt_s": 0.4355998004321009,
+      "warm_decrypt_s": 0.6566186888085213,
+      "warm_client_other_s": 0.020036162866745144,
+      "bytes_up_per_token": 50384688,
+      "bytes_down_per_token": 50415552,
+      "total_bytes_per_token": 100800240,
+      "traffic_source": "measured_openfhe_serialize",
+      "ciphertext_sizes_bytes": {
+        "input_bytes": 1049681,
+        "output_bytes_by_method": {
+          "A": 787743
+        },
+        "source": "measured_openfhe_serialize"
+      },
+      "modeled_latency_s": {
+        "localhost": 9.18547460748232,
+        "lan": 10.01587652748232,
+        "wan": 18.68949380748232
+      },
+      "client_linear_flops_per_token": 6432896,
+      "client_linear_params": 3216448,
+      "greedy_matches": 5,
+      "tokens_requested": 5,
+      "greedy_match_all": true,
+      "token_ids": [
+        11,
+        612,
+        373,
+        257,
+        1310
+      ],
+      "continuation": ", there was a little"
+    },
+    {
+      "policy": "all+fuse_qkv",
+      "base_policy": "all",
+      "fuse_qkv": true,
+      "encrypted_layers": 49,
+      "client_linear_layers": 0,
+      "setup_keygen_s": 0.0737396590411663,
+      "setup_encoding_s": 1.438349834177643,
+      "setup_encoded_plaintexts": 552,
+      "calls_per_token": 49,
+      "round_trips_per_token": 33,
+      "rotations_per_token": 479,
+      "plain_mults_per_token": 512,
+      "encryptions_per_token": 33,
+      "decryptions_per_token": 71,
+      "prefill_s": 39.80805899610277,
+      "warm_emissions": 4,
+      "warm_s": 8.206829917500727,
+      "warm_server_s": 7.325872437999351,
+      "warm_encrypt_s": 0.2674361827666871,
+      "warm_decrypt_s": 0.5965177147299983,
+      "warm_client_other_s": 0.017003582004690543,
+      "bytes_up_per_token": 34639473,
+      "bytes_down_per_token": 55929753,
+      "total_bytes_per_token": 90569226,
+      "traffic_source": "measured_openfhe_serialize",
+      "ciphertext_sizes_bytes": {
+        "input_bytes": 1049681,
+        "output_bytes_by_method": {
+          "A": 787743,
+          "B": 787743
+        },
+        "source": "measured_openfhe_serialize"
+      },
+      "modeled_latency_s": {
+        "localhost": 8.206829917500727,
+        "lan": 8.947883725500727,
+        "wan": 16.442367997500728
+      },
+      "client_linear_flops_per_token": 0,
+      "client_linear_params": 0,
+      "greedy_matches": 5,
+      "tokens_requested": 5,
+      "greedy_match_all": true,
+      "token_ids": [
+        11,
+        612,
+        373,
+        257,
+        1310
+      ],
+      "continuation": ", there was a little"
+    }
+  ]
+}

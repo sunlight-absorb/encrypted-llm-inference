@@ -11,6 +11,17 @@ def main():
     parser.add_argument('--max-new-tokens', type=int, default=10)
     parser.add_argument('--backend', choices=('openfhe', 'mock'), default='openfhe')
     parser.add_argument('--model', help='Hugging Face model ID (default: calibrated model)')
+    parser.add_argument(
+        '--split',
+        default='all',
+        help='which linear layers to encrypt on the server: all, none, attention, mlp, lm_head, '
+             'no_lm_head, first:K, last:K, or comma-separated roles (q,k,v,attn_out,mlp_in,mlp_out,lm_head)',
+    )
+    parser.add_argument(
+        '--fuse-qkv',
+        action='store_true',
+        help='encrypt shared Q/K/V attention input once and evaluate in one server round trip',
+    )
     display = parser.add_mutually_exclusive_group()
     display.add_argument('--server-view', action='store_true',
                          help='show client and server views side by side (OpenFHE only)')
@@ -22,6 +33,13 @@ def main():
     if args.server_view and args.backend != 'openfhe':
         parser.error('--server-view requires --backend openfhe')
 
+    from model.split import parse_split_policy
+
+    try:
+        policy = parse_split_policy(args.split, fuse_qkv=True if args.fuse_qkv else None)
+    except ValueError as exc:
+        parser.error(f'--split: {exc}')
+
     configure_threads()
     from model.runtime import build_runtime
     from model.selection import calibrated_model
@@ -29,8 +47,8 @@ def main():
 
     model_id = args.model or calibrated_model()
     runtime = build_runtime(args.backend, model_id, include_reference=args.compare,
-                            server_view=args.server_view)
-    print(f'Backend: {args.backend} | Model: {model_id}', flush=True)
+                            server_view=args.server_view, split=policy)
+    print(f'Backend: {args.backend} | Model: {model_id} | Split: {policy.label}', flush=True)
     steps = stream_tokens(runtime.model, runtime.tokenizer, args.prompt, args.max_new_tokens)
     if args.server_view or args.compare:
         from rich.live import Live
