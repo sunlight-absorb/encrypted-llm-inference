@@ -56,6 +56,17 @@ wheels = [
 ]
 
 [[package]]
+name = "desilofhe-cu132"
+version = "2.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy", marker = "sys_platform != 'darwin'" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d2/f7/1320c13c9a998f11bdb9f141013089ec3f1efc5e9a206e804129c790225f/desilofhe_cu132-2.2.0-cp312-cp312-manylinux_2_34_x86_64.whl", hash = "sha256:80d4ad6ceccd18a84aeba5936d12f52cee5d911fe05c7959b59607898b781b0e", size = 7707522, upload-time = "2026-12-01T06:22:57.385Z" },
+]
+
+[[package]]
 name = "encrypted-llm-inference"
 version = "0.1.0"
 source = { editable = "." }
@@ -70,8 +81,16 @@ dependencies = [
     { name = "transformers" },
 ]
 
+[package.optional-dependencies]
+gpu = [
+    { name = "desilofhe-cu132", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "heongpu", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+
 [package.metadata]
 requires-dist = [
+    { name = "desilofhe-cu132", marker = "platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'gpu'", specifier = "==2.2.0" },
+    { name = "heongpu", marker = "platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'gpu'", specifier = "==0.1.0" },
     { name = "numpy" },
     { name = "openfhe", specifier = "==1.6.1.0.24.4" },
     { name = "psutil" },
@@ -80,6 +99,7 @@ requires-dist = [
     { name = "torch", index = "https://download.pytorch.org/whl/cpu" },
     { name = "transformers", specifier = ">=5,<6" },
 ]
+provides-extras = ["gpu"]
 
 [[package]]
 name = "filelock"
@@ -106,6 +126,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/01/ee/02a2c011bdab74c6fb3c75474d40b3052059d95df7e73351460c8588d963/h11-0.16.0.tar.gz", hash = "sha256:4e35b956cf45792e4caa5885e69fba00bdbc6ffafbfa020300e549b208ee5ff1", size = 101250, upload-time = "2025-04-24T03:35:25.427Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl", hash = "sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86", size = 37515, upload-time = "2025-04-24T03:35:24.344Z" },
+]
+
+[[package]]
+name = "heongpu"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy", marker = "sys_platform != 'darwin'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d3/29/20c166e6c80e37069183ba971a7c670378a9f252a6d95016c44b62169379/heongpu-0.1.0.tar.gz", hash = "sha256:0c3f1797a32a2efc4670ba2ad71a73332689bfecbf7c2f436e6fd3ceddd4db86", size = 152242, upload-time = "2026-11-02T14:52:59.731Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2a/12/831d8854ccda9aa268b48a825708307dd56841b4646c4fc4e2e71eabd49a/heongpu-0.1.0-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:91a1e026c10648a6edd1fbb6d850f7341792c01f474dea4ec35f5aae6f3f52fd", size = 68314969, upload-time = "2026-11-02T14:52:56.614Z" },
 ]
 
 [[package]]

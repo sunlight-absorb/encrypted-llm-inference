@@ -11,12 +11,35 @@ MULT_MS = 2.2
 B_MEMORY_CAP = 4 * 1024**3
 
 
-@pytest.fixture(scope="session", params=["mock", "openfhe"], ids=["mock", "openfhe"])
+def cuda_available():
+    import ctypes
+
+    try:
+        cuda = ctypes.CDLL("libcuda.so.1")
+        count = ctypes.c_int()
+        return cuda.cuInit(0) == 0 and cuda.cuDeviceGetCount(ctypes.byref(count)) == 0 and count.value > 0
+    except OSError:
+        return False
+
+
+@pytest.fixture(scope="session", params=["mock", "openfhe", "gpu", "gpu-desilo"])
 def backend_and_keys(request):
     if request.param == "mock":
         from fhe.backend import MockBackend
 
         backend, keys = MockBackend.create()
+    elif request.param in ("gpu", "gpu-desilo"):
+        pytest.importorskip("heongpu" if request.param == "gpu" else "desilofhe")
+        if not cuda_available():
+            pytest.skip("CUDA device unavailable")
+        if request.param == "gpu":
+            from fhe.gpu_backend import GPUBackend
+
+            backend, keys = GPUBackend.create()
+        else:
+            from fhe.desilo_backend import DesiloBackend
+
+            backend, keys = DesiloBackend.create()
     else:
         from fhe.backend import OpenFHEBackend
 
@@ -58,7 +81,7 @@ def assert_evaluation_counts(before, after, method, d_out, d_in, slots, bias):
     assert {key: after[key] - before[key] for key in expected} == expected
 
 
-def assert_no_client_keys_or_secrets(root, forbidden_types):
+def assert_no_client_keys_or_secrets(root, forbidden_types, engine_type=None):
     from fhe.backend import ClientKeys
 
     seen = set()
@@ -67,7 +90,8 @@ def assert_no_client_keys_or_secrets(root, forbidden_types):
         if id(value) in seen:
             return
         seen.add(id(value))
-        assert not isinstance(value, (ClientKeys, *forbidden_types))
+        assert not isinstance(value, forbidden_types)
+        assert type(value) is engine_type or not isinstance(value, ClientKeys)
         if isinstance(value, dict):
             for item in value.values():
                 visit(item)
@@ -185,6 +209,16 @@ def test_reuse_and_key_ownership(backend_and_keys):
         from openfhe import KeyPair, PrivateKey
 
         forbidden = (KeyPair, PrivateKey)
+    engine_type = None
+    if name == "gpu":
+        from heongpu.ckks import Decryptor, SecretKey
+
+        forbidden = (SecretKey, Decryptor)
+    elif name == "gpu-desilo":
+        from desilofhe import Engine, SecretKey
+
+        forbidden = (SecretKey,)
+        engine_type = Engine
     server = Server(backend)
     client = Client(backend, keys)
     weights = np.array([[1., 2., 3.], [-2., 3., -4.]])
@@ -195,4 +229,4 @@ def test_reuse_and_key_ownership(backend_and_keys):
     for x, expected in (([1., 2., -1.], [2.5, 7.]), ([0., 3., 2.], [12.5, 0.])):
         result = client.encrypted_linear(server, spec, x)
         np.testing.assert_allclose(result, expected, rtol=0, atol=1e-9 if name == "mock" else 1e-6)
-    assert_no_client_keys_or_secrets(server, forbidden)
+    assert_no_client_keys_or_secrets(server, forbidden, engine_type)

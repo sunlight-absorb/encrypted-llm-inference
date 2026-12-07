@@ -9,7 +9,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--prompt', default='Once upon a time')
     parser.add_argument('--max-new-tokens', type=int, default=10)
-    parser.add_argument('--backend', choices=('openfhe', 'mock'), default='openfhe')
+    parser.add_argument('--backend', choices=('openfhe', 'mock', 'gpu', 'gpu-desilo'), default='openfhe')
     parser.add_argument('--model', help='Hugging Face model ID (default: calibrated model)')
     display = parser.add_mutually_exclusive_group()
     display.add_argument('--server-view', action='store_true',
@@ -40,7 +40,7 @@ def main():
 
             plaintext_steps = list(stream_tokens(runtime.reference, runtime.tokenizer, args.prompt,
                                                  args.max_new_tokens))
-            label = 'OpenFHE CKKS' if args.backend == 'openfhe' else 'mock, NOT encrypted'
+            label = {'openfhe': 'OpenFHE CKKS', 'gpu': 'HEonGPU CKKS', 'gpu-desilo': 'DESILO GPU CKKS', 'mock': 'mock, NOT encrypted'}[args.backend]
             view = CompareView(args.prompt, args.max_new_tokens, plaintext_steps, label)
         else:
             from model.split_view import SplitView

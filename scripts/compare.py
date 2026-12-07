@@ -11,7 +11,7 @@ from results import RESULTS, write_section
 PROMPTS = ('Once upon a time', 'The little dog', 'Lily wanted to')
 
 
-def run(backend_name, model_id):
+def run(backend_name, model_id, *, write=True):
     configure_threads()
     from torch import nn
     from model.runtime import build_runtime
@@ -62,17 +62,19 @@ def run(backend_name, model_id):
     emit('PASS' if passed else 'FAIL')
     command = f'uv run --locked python scripts/compare.py --backend {backend_name} --model {model_id}'
     body = f'Command: `{command}`\n\n```text\n' + '\n'.join(lines) + '\n```'
-    write_section(RESULTS, f'## Phase 2 equivalence: {backend_name}', body)
+    if write:
+        write_section(RESULTS, f'## Phase 2 equivalence: {backend_name}', body)
     return passed
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--backend', choices=['mock', 'openfhe'], required=True)
+    parser.add_argument('--backend', choices=['mock', 'openfhe', 'gpu', 'gpu-desilo'], required=True)
     parser.add_argument('--model', choices=[f'roneneldan/TinyStories-{s}M' for s in (1, 3, 8)])
+    parser.add_argument('--no-write', action='store_true')
     args = parser.parse_args()
     try:
-        success = run(args.backend, args.model or calibrated_model())
+        success = run(args.backend, args.model or calibrated_model(), write=not args.no_write)
     except Exception as exc:
         print(f'FAIL: {exc}', flush=True)
         raise

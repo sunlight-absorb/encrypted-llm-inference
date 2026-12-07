@@ -19,6 +19,12 @@ dependencies = [
     "pytest",
 ]
 
+[project.optional-dependencies]
+gpu = [
+    "heongpu==0.1.0; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "desilofhe-cu132==2.2.0; sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+
 [tool.uv.sources]
 torch = { index = "torch-cpu" }
 

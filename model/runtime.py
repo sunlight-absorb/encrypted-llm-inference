@@ -8,6 +8,8 @@ from torch import nn
 from transformers import PreTrainedTokenizerBase
 
 from fhe.backend import Backend, MockBackend, OpenFHEBackend
+from fhe.desilo_backend import DesiloBackend
+from fhe.gpu_backend import GPUBackend
 from fhe.parties import Client, Server
 from .build import build_models
 
@@ -59,7 +61,8 @@ class Runtime:
 def build_runtime(backend_name, model_id, *, include_reference=False, server_view=False):
     if server_view and backend_name != 'openfhe':
         raise ValueError('Server view requires an OpenFHE ciphertext.')
-    backend, keys = {'openfhe': OpenFHEBackend, 'mock': MockBackend}[backend_name].create()
+    backend, keys = {'openfhe': OpenFHEBackend, 'mock': MockBackend, 'gpu': GPUBackend,
+                     'gpu-desilo': DesiloBackend}[backend_name].create()
     client = Client(backend, keys)
     server = (ObservedServer if server_view else Server)(backend)
     reference, model, tokenizer = build_models(model_id, client, server, include_reference=include_reference)
