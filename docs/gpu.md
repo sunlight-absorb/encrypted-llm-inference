@@ -136,6 +136,92 @@ These changes did not help, and the backends do not use them.
 - **Threads for decode.** No gain, as described above.
 - **CUDA tensors for DESILO decode.** DESILO offers `decode_to_pytorch_tensor`, which needs a CUDA PyTorch build. It was not tried, because the task keeps the CPU wheel.
 
+## Traffic: output compaction
+
+With fast GPU compute, the download of method A outputs dominates. A method A output ciphertext holds one useful value per `d_pad` slots, so it carries `rows_per_ct = slots / d_pad` values out of 8192 slots. For TinyStories-8M one token needed 775 decrypts and downloaded 610 MB, while it uploaded 51 MB.
+
+### Design
+
+Compaction is optional and off by default. Turn it on with `Server(backend, compact_outputs=True)`, `build_runtime(..., compact_outputs=True)`, or `--compact` in `demo.py`, `scripts/compare.py`, and `scripts/bench_split.py`. Method B outputs are already dense and stay as they are. A layer with `d_pad = 1` has nothing to compact.
+
+For each layer, the server does this:
+
+1. Each output chunk runs the normal multiply and rotate-and-sum. Row `j` of the chunk is then in slot `j * d_pad`. Other slots hold garbage.
+2. The server multiplies the chunk by a 0/1 mask that keeps the slots `j * d_pad`. This uses the second level of the depth-2 parameters. One mask serves every chunk, because the unused rows of the last chunk are already zero.
+3. The server merges up to `d_pad` masked chunks with a rotate-and-add tree. Merge level `L` rotates the odd partner right by `2^L` slots, so chunk `c` lands in slot `j * d_pad + c`. A run of `n` chunks needs `n - 1` rotations.
+4. The server adds one bias plaintext per merged ciphertext, instead of one per chunk.
+
+The client reads chunk `c` from ciphertext `c // d_pad`, at offset `c % d_pad` with stride `d_pad`. `LayerSpec.compact` and `LayerSpec.n_outputs` describe the layout, and `unpack_output` understands it.
+
+The cost is `n_chunks - 1` extra rotations, `n_chunks` extra multiplications, and `n_chunks - 1` extra additions per layer. Downloads and decrypts fall from `n_chunks` to `ceil(n_chunks / d_pad)`. A compacted ciphertext has consumed both levels, so it is smaller: 525,501 B instead of 787,743 B (OpenFHE serialization). Decrypt works at that level on OpenFHE, HEonGPU, and DESILO. Tests check this.
+
+The merge needs right-rotation keys. `create(compact_outputs=True)` generates the keys for `-1, -2, -4, ...` in every backend. The default `create()` does not make them, so default key setup is unchanged. The HEonGPU backend rescales an operand in place inside `add` when the other operand is already rescaled. This keeps the lazy rescale valid.
+
+### Correctness
+
+`tests/test_matvec.py` runs compacted cases on every backend: mock, OpenFHE, HEonGPU, and DESILO. The cases check the result and the exact counts of rotations, multiplications, additions, encryptions, and decrypts. The shapes include `(12000, 2)`, which has three chunks and `d_pad = 2`, so the chunks exceed `d_pad` and make two ciphertexts. Mock tests with 8 slots cover partial last groups. `compare.py --compact` passes on HEonGPU (1M, 3M) and DESILO (1M). The largest logit difference on HEonGPU 1M is 1.4e-4 (prompt) and 2.0e-4 (cached decode). Without compaction it is 1.7e-4 and 2.0e-4.
+
+### Measured results
+
+Commands (the GPU machine was idle, load average below 1.5):
+
+```sh
+uv run --locked --extra gpu python scripts/bench_split.py --backend gpu --model roneneldan/TinyStories-8M \
+    --policies all,all+fuse_qkv,no_lm_head+fuse_qkv --tokens 10 --out-dir results/compaction [--compact]
+uv run --locked --extra gpu python scripts/bench_split.py --backend openfhe --model roneneldan/TinyStories-1M \
+    --policies all --tokens 5 --out-dir results/compaction [--compact]
+uv run --locked python scripts/compaction_report.py
+```
+
+Policy `all`, one warm token. All runs keep the greedy tokens of the plaintext model. The LAN and WAN columns use the model of `bench_split.py`: warm compute time, plus round trips times RTT, plus bytes divided by bandwidth. LAN is 0.5 ms and 1 Gbit/s. WAN is 30 ms and 100 Mbit/s. Down and Up are modeled from ciphertext counts and OpenFHE serialized sizes. They are not bytes measured on a GPU ciphertext.
+
+| Backend, model | Compact | Decrypts | Rotations | Plain mults | Down MB | Up MB | Warm s | LAN s | WAN s |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| HEonGPU 1M | no | 71 | 479 | 512 | 55.9 | 51.4 | 0.037 | 0.921 | 10.10 |
+| HEonGPU 1M | yes | 55 | 495 | 576 | 30.7 | 51.4 | 0.038 | 0.720 | 8.08 |
+| HEonGPU 3M | no | 199 | 1599 | 1088 | 156.8 | 51.4 | 0.096 | 1.786 | 18.22 |
+| HEonGPU 3M | yes | 55 | 1743 | 1280 | 30.7 | 51.4 | 0.097 | 0.779 | 8.14 |
+| HEonGPU 8M | no | 775 | 6911 | 2560 | 610.5 | 51.4 | 0.364 | 5.684 | 54.79 |
+| HEonGPU 8M | yes | 55 | 7631 | 3328 | 30.7 | 51.4 | 0.368 | 1.050 | 8.41 |
+| DESILO 8M (5 tokens) | no | 775 | 6911 | 2560 | 610.5 | 51.4 | 2.773 | 8.093 | 57.20 |
+| DESILO 8M (5 tokens) | yes | 55 | 7631 | 3328 | 30.7 | 51.4 | 1.646 | 2.328 | 9.69 |
+| OpenFHE CPU 1M (5 tokens) | no | 71 | 479 | 512 | 55.9 | 51.4 | 2.191 | 3.074 | 12.25 |
+| OpenFHE CPU 1M (5 tokens) | yes | 55 | 495 | 576 | 30.7 | 51.4 | 2.222 | 2.904 | 10.27 |
+
+For the policy `no_lm_head+fuse_qkv` on HEonGPU 8M, decrypts fall from 768 to 48 and the download from 605.0 MB to 25.2 MB. The modeled LAN time falls from 5.47 s to 0.83 s, and the WAN time from 52.4 s to 6.0 s. The other policies and models are in `results/compaction.md`. The raw per-run files are in `results/compaction/`.
+
+What the table shows:
+
+- **Decrypts and download.** After compaction every model needs 55 decrypts per token under `all`: 48 compacted method A outputs and the 7 dense chunks of `lm_head` (method B). The download is 30.7 MB for every model. The `lm_head` now accounts for 5.5 MB of it, and the 48 compacted outputs for 25.2 MB. The saving grows with the model: 1.8 times for 1M, 5.1 times for 3M, and 19.9 times for 8M.
+- **Upload is unchanged.** The 51.4 MB upload (49 input ciphertexts of 1.05 MB) is now the larger part of the traffic. Compaction does not touch it.
+- **Localhost compute.** On HEonGPU the warm token time changes by 1% or less (0.364 to 0.368 s for 8M). The 720 extra rotations cost about 0.037 s in the server, and the 720 fewer decrypts save about 0.032 s in the client (HEonGPU 8M, policy `all`: server 0.249 to 0.286 s, decrypt 0.106 to 0.074 s).
+- **Network.** Every ciphertext that compaction removes saves 0.79 MB. That is 6 ms on the LAN model and 63 ms on the WAN model. This is far more than the compute cost of the merge. The 8M model is 5.4 times faster on the LAN model and 6.5 times faster on the WAN model.
+
+### CPU and GPU trade-off
+
+One merged chunk costs one rotation, one mask multiplication, and one addition. It saves one decrypt and one download.
+
+| Backend | Merge cost per chunk | Decrypt saved per chunk |
+|---|---:|---:|
+| OpenFHE CPU | 2.7 + 1.1 + 0.06 = 3.9 ms | 4.2 ms |
+| HEonGPU | 0.050 + 0.006 + 0.006 = 0.062 ms | 0.046 ms |
+| DESILO (compact level 1) | 0.155 + 0.055 + 0.012 = 0.22 ms | 1.4 ms |
+
+These are per-operation medians from `results/gpu_1M.md`.
+
+- On DESILO, compaction pays even on localhost: the decode on the CPU is slow, and the warm token fell from 2.77 s to 1.65 s.
+- On the OpenFHE CPU, one merge (3.9 ms) costs about as much as the decrypt that it saves (4.2 ms). The 1M measurement shows +1.4% (2.191 to 2.222 s), which is within the noise of a shared CPU. [INFERENCE] The 3M and 8M models have many more merged chunks, but each merge still costs about what its decrypt saves, so I expect localhost time to stay about equal. I did not run them on the CPU.
+- On HEonGPU, the merge costs 0.016 ms per chunk more than the decrypt it saves. This is a 1% loss on localhost for the 8M model.
+- Under any network, compaction wins on all three backends. At 1 Gbit/s each removed ciphertext saves 6 ms, which is 100 times the 0.062 ms merge cost on HEonGPU, and above the 3.9 ms merge cost on the CPU. At 100 Mbit/s it saves 63 ms.
+
+### What did not work, and limits
+
+- The bytes are modeled from OpenFHE serialized sizes. HEonGPU and DESILO ciphertexts have other sizes: HEonGPU serializes a fresh ciphertext as 786,483 B, not 1,049,681 B. Treat the MB columns as the OpenFHE-equivalent traffic.
+- The masks cost one level. This leaves no spare level for an operation after compaction in a depth-2 chain. A server-side activation after a compacted layer would need depth 3 or a client round trip.
+- HEonGPU compaction raises the matvec error a little: the largest error in the tests is 3.2e-7 for a 256 by 1024 layer, against 1e-6 allowed.
+- Compaction needs right-rotation keys. They double the rotation key set.
+- `lm_head` stays dense, because method B already uses all slots. Its 5.5 MB is the largest part of what is left of the download, together with the 49 inputs.
+
 ## What would go further
 
 - A baby-step giant-step method B with hoisted baby rotations. The measured hoisting gain is 1.6 times on six rotations.

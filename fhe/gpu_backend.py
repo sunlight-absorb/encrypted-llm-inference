@@ -5,7 +5,7 @@ from time import perf_counter
 import numpy as np
 
 from .backend import _counters, _vector
-from .context import DEPTH, FIRST_MOD_BITS, RING_DIM, SCALE_BITS
+from .context import DEPTH, FIRST_MOD_BITS, RING_DIM, SCALE_BITS, rotation_shifts
 
 POOL_INITIAL_BYTES = 1 << 30
 POOL_MAX_BYTES = 8 << 30
@@ -31,7 +31,8 @@ class GPUBackend:
     """Evaluation context with rotation keys, but no reference to client keys.
 
     Products stay unrescaled until a rotation needs a rescaled input, so the sum of many products costs one
-    rescale. `rotate` rescales its input in place: the value is unchanged, so the caller can still use it.
+    rescale. `rotate` and `add` rescale an input in place when they need it: the value is unchanged, so the
+    caller can still use it.
     """
 
     def __init__(self, context, encoder, galois_key, *, lazy_rescale=True):
@@ -46,7 +47,7 @@ class GPUBackend:
         self.counters = _counters()
 
     @classmethod
-    def create(cls, *, lazy_rescale=True):
+    def create(cls, *, lazy_rescale=True, compact_outputs=False):
         try:
             import heongpu
             from heongpu import ckks
@@ -66,7 +67,7 @@ class GPUBackend:
         public = keygen.public_key(secret)
         encoder = ckks.Encoder(context)
         slots = context.slot_count
-        galois = keygen.galois_key(secret, [1 << i for i in range(slots.bit_length() - 1)])
+        galois = keygen.galois_key(secret, rotation_shifts(slots, right=compact_outputs))
         evaluator = cls(context, encoder, galois, lazy_rescale=lazy_rescale)
         heongpu.synchronize()
         evaluator.keygen_seconds = perf_counter() - start
@@ -91,6 +92,8 @@ class GPUBackend:
 
     def add(self, a, b):
         self.counters['add'] += 1
+        if a.rescale_required != b.rescale_required:
+            self._operator.rescale_inplace(a if a.rescale_required else b)
         return self._operator.add(a, b)
 
     def add_plain(self, ct, pt):

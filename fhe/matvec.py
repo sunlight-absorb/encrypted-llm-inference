@@ -45,6 +45,12 @@ class LayerSpec:
     method: str
     rows_per_ct: int
     n_chunks: int
+    compact: bool = False
+
+    @property
+    def n_outputs(self):
+        """Ciphertexts downloaded per call. Compaction packs up to d_pad chunks into one."""
+        return -(-self.n_chunks // self.d_pad) if self.compact else self.n_chunks
 
 
 def layer_choices(d_in, d_out, slots, costs):
@@ -73,6 +79,7 @@ class PackedLinear:
     spec: LayerSpec
     weights: list
     biases: list | None
+    mask: object = None
 
     def forward(self, backend, ct_x):
         spec = self.spec
@@ -82,9 +89,13 @@ class PackedLinear:
                 result = backend.mul_plain(ct_x, weight)
                 for shift in (1 << i for i in range(spec.d_pad.bit_length() - 1)):
                     result = backend.add(result, backend.rotate(result, shift))
-                if self.biases is not None:
+                if spec.compact:
+                    result = backend.mul_plain(result, self.mask)
+                elif self.biases is not None:
                     result = backend.add_plain(result, self.biases[chunk])
                 outputs.append(result)
+            if spec.compact:
+                outputs = self._compact(backend, outputs)
         else:
             # Consume each shared rotation across all chunks before releasing it.
             rotated = ct_x
@@ -100,7 +111,25 @@ class PackedLinear:
         return outputs
 
 
-def pack_linear(backend, name, W, b, method, costs):
+    def _compact(self, backend, masked):
+        """Merge each run of d_pad masked chunks into one ciphertext, chunk c at slot offset c."""
+        d_pad = self.spec.d_pad
+        outputs = []
+        for group, start in enumerate(range(0, len(masked), d_pad)):
+            items = masked[start:start + d_pad]
+            shift = 1
+            while len(items) > 1:
+                items = [backend.add(items[i], backend.rotate(items[i + 1], -shift)) if i + 1 < len(items) else items[i]
+                         for i in range(0, len(items), 2)]
+                shift *= 2
+            result = items[0]
+            if self.biases is not None:
+                result = backend.add_plain(result, self.biases[group])
+            outputs.append(result)
+        return outputs
+
+
+def pack_linear(backend, name, W, b, method, costs, compact=False):
     W = np.asarray(W)
     if W.ndim != 2:
         raise ValueError("W must be a two-dimensional matrix")
@@ -120,9 +149,15 @@ def pack_linear(backend, name, W, b, method, costs):
     d_pad = 1 << (d_in - 1).bit_length()
     rows = slots // d_pad if method == "A" else slots
     chunks = (d_out + rows - 1) // rows
-    spec = LayerSpec(name, d_in, d_out, d_pad, method, rows, chunks)
+    compact = compact and method == "A" and d_pad > 1
+    spec = LayerSpec(name, d_in, d_out, d_pad, method, rows, chunks, compact)
     weights = []
     biases = [] if b is not None else None
+    mask = None
+    if compact:
+        values = np.zeros(slots, dtype=np.float64)
+        values[::d_pad] = 1.0
+        mask = backend.encode(values)
     for chunk in range(chunks):
         start = chunk * rows
         count = min(rows, d_out - start)
@@ -140,14 +175,22 @@ def pack_linear(backend, name, W, b, method, costs):
                 values[row_indices[valid]] = W[start + row_indices[valid], columns[valid]]
                 diagonals.append(backend.encode(values))
             weights.append(diagonals)
-        if biases is not None:
+        if biases is not None and not compact:
             values = np.zeros(slots, dtype=np.float64)
             if method == "A":
                 values[:count * d_pad:d_pad] = b[start:start + count]
             else:
                 values[:count] = b[start:start + count]
             biases.append(backend.encode(values))
-    return PackedLinear(spec, weights, biases)
+    if compact and biases is not None:
+        for group in range(spec.n_outputs):
+            values = np.zeros(slots, dtype=np.float64)
+            for offset in range(min(d_pad, chunks - group * d_pad)):
+                start = (group * d_pad + offset) * rows
+                count = min(rows, d_out - start)
+                values[offset:count * d_pad:d_pad] = b[start:start + count]
+            biases.append(backend.encode(values))
+    return PackedLinear(spec, weights, biases, mask)
 
 
 def pack_input(spec, x, slots):
@@ -164,17 +207,20 @@ def pack_input(spec, x, slots):
 def unpack_output(spec, decoded_chunks):
     output = np.empty(spec.d_out, dtype=np.float64)
     processed = 0
-    for chunk, decoded in enumerate(decoded_chunks):
-        if chunk >= spec.n_chunks:
+    for index, decoded in enumerate(decoded_chunks):
+        if index >= spec.n_outputs:
             raise ValueError("incorrect number of output chunks")
-        start = chunk * spec.rows_per_ct
-        count = min(spec.rows_per_ct, spec.d_out - start)
-        stride = spec.d_pad if spec.method == "A" else 1
         values = np.asarray(decoded)
-        if values.ndim != 1 or values.size < (count - 1) * stride + 1:
-            raise ValueError("output chunk has too few slots")
-        output[start:start + count] = values[:count * stride:stride]
+        stride = spec.d_pad if spec.method == "A" else 1
+        chunks = range(index * spec.d_pad, min(spec.n_chunks, (index + 1) * spec.d_pad)) if spec.compact else (index,)
+        for chunk in chunks:
+            start = chunk * spec.rows_per_ct
+            count = min(spec.rows_per_ct, spec.d_out - start)
+            offset = chunk % spec.d_pad if spec.compact else 0
+            if values.ndim != 1 or values.size < offset + (count - 1) * stride + 1:
+                raise ValueError("output chunk has too few slots")
+            output[start:start + count] = values[offset:offset + count * stride:stride]
         processed += 1
-    if processed != spec.n_chunks:
+    if processed != spec.n_outputs:
         raise ValueError("incorrect number of output chunks")
     return output

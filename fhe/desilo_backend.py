@@ -5,6 +5,7 @@ from time import perf_counter
 import numpy as np
 
 from .backend import _counters, _vector
+from .context import rotation_shifts
 
 LIGHT_PLAINTEXT_BOUND = 1.0
 
@@ -25,7 +26,7 @@ class DesiloBackend:
         self.counters = _counters()
 
     @classmethod
-    def create(cls, *, compact_level=1, light_plaintexts=True):
+    def create(cls, *, compact_level=1, light_plaintexts=True, compact_outputs=False):
         try:
             from desilofhe import Engine
         except ImportError as exc:
@@ -35,8 +36,9 @@ class DesiloBackend:
         engine = Engine(mode='gpu', max_level=3, compact_level=compact_level)
         secret = engine.create_secret_key()
         public = engine.create_public_key(secret)
-        rotations = {1 << i: engine.create_fixed_rotation_key(secret, delta=1 << i)
-                     for i in range(engine.slot_count.bit_length() - 1)}
+        slots = engine.slot_count
+        rotations = {shift % slots: engine.create_fixed_rotation_key(secret, delta=shift % slots)
+                     for shift in rotation_shifts(slots, right=compact_outputs)}
         engine.sync()
         backend = cls(engine, rotations, light_plaintexts=light_plaintexts)
         backend.keygen_seconds = perf_counter() - start
@@ -65,7 +67,7 @@ class DesiloBackend:
 
     def rotate(self, ct, k):
         self.counters['rotate'] += 1
-        return self._engine.rotate(ct, self._rotation_keys[k])
+        return self._engine.rotate(ct, self._rotation_keys[k % self.slots])
 
 
 class _DesiloClientKeys:

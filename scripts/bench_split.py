@@ -63,13 +63,13 @@ def _serialize_openfhe_size(ct) -> int | None:
         return None
 
 
-def _probe_openfhe_ct_sizes() -> CiphertextSizes:
+def _probe_openfhe_ct_sizes(compact: bool = False) -> CiphertextSizes:
     from fhe.backend import OpenFHEBackend
     from fhe.matvec import pack_input
     from fhe.parties import Server
 
-    backend, keys = OpenFHEBackend.create()
-    server = Server(backend)
+    backend, keys = OpenFHEBackend.create(compact_outputs=compact)
+    server = Server(backend, compact_outputs=compact)
     rng = np.random.default_rng(0)
     spec_a = server.register_linear("probe_a", rng.standard_normal((4, 4)) * 0.1, method="A")
     spec_b = server.register_linear("probe_b", rng.standard_normal((4, 4)) * 0.1, method="B")
@@ -95,6 +95,7 @@ class _CiphertextSampler:
 
     def __init__(self, server):
         self.server = server
+        self.compact = server.compact_outputs
         self.sample_in = None
         self.sample_out_by_method: dict[str, object] = {}
         self.out_cts_by_method: dict[str, int] = {"A": 0, "B": 0}
@@ -141,7 +142,7 @@ class _CiphertextSampler:
         if in_bytes is not None and len(out_by_method) == len(self.sample_out_by_method):
             return CiphertextSizes(in_bytes, out_by_method, "measured_openfhe_serialize")
         if fallback_probe[0] is None:
-            fallback_probe[0] = _probe_openfhe_ct_sizes()
+            fallback_probe[0] = _probe_openfhe_ct_sizes(self.compact)
         return fallback_probe[0]
 
 
@@ -179,9 +180,11 @@ def benchmark_policy(
     tokens: int,
     reference_ids: list[int] | None,
     fallback_probe: list[CiphertextSizes | None],
+    compact: bool = False,
 ):
     need_ref = reference_ids is None
-    runtime = build_runtime(backend_name, model_id, include_reference=need_ref, split=policy)
+    runtime = build_runtime(backend_name, model_id, include_reference=need_ref, split=policy,
+                             compact_outputs=compact)
 
     reference_result = None
     if need_ref:
@@ -272,8 +275,9 @@ def benchmark_policy(
     matched_ids = sum(a == b for a, b in zip(token_ids, reference_ids))
 
     result = {
-        "policy": policy.label,
+        "policy": policy.label + ("+compact" if compact else ""),
         "base_policy": policy.name,
+        "compact": compact,
         "fuse_qkv": policy.fuse_qkv,
         "encrypted_layers": encrypted_layers,
         "client_linear_layers": client_layers,
@@ -407,6 +411,8 @@ def main():
                         help="comma-separated (or ';'-separated) split policies")
     parser.add_argument("--fuse-qkv", action="store_true", help="enable QKV fusion for all listed policies")
     parser.add_argument("--tokens", type=int, default=5, help="number of tokens to generate per policy")
+    parser.add_argument("--compact", action="store_true",
+                        help="compact method A outputs on the server (policy labels get a +compact suffix)")
     parser.add_argument("--prompt", default="Once upon a time")
     parser.add_argument("--out-dir", type=Path, default=Path("results"))
     args = parser.parse_args()
@@ -424,6 +430,8 @@ def main():
     )
     if args.fuse_qkv:
         command += " --fuse-qkv"
+    if args.compact:
+        command += " --compact"
 
     reference = None
     reference_ids = None
@@ -433,7 +441,8 @@ def main():
     for policy in policies:
         print(f"Running [{args.backend}] {args.model} split={policy.label} ...", flush=True)
         row, maybe_ref = benchmark_policy(
-            args.backend, args.model, policy, args.prompt, args.tokens, reference_ids, fallback_probe
+            args.backend, args.model, policy, args.prompt, args.tokens, reference_ids, fallback_probe,
+            compact=args.compact,
         )
         if maybe_ref is not None:
             reference = maybe_ref
@@ -466,7 +475,7 @@ def main():
     }
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"split_{args.backend}_{short_model_name(args.model)}"
+    stem = f"split_{args.backend}_{short_model_name(args.model)}" + ("_compact" if args.compact else "")
     md_path = args.out_dir / f"{stem}.md"
     json_path = args.out_dir / f"{stem}.json"
     md_path.write_text(render_markdown(payload))

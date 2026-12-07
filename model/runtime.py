@@ -37,8 +37,8 @@ def _fused_label(names):
 class ObservedServer(Server):
     """Record each exchange as the serialized bytes a networked server would receive and send."""
 
-    def __init__(self, backend):
-        super().__init__(backend)
+    def __init__(self, backend, *, compact_outputs=False):
+        super().__init__(backend, compact_outputs=compact_outputs)
         self.calls: list[ServerCall] = []
 
     def linear(self, name, ct_x):
@@ -81,13 +81,13 @@ class Runtime:
 
 
 def build_runtime(backend_name, model_id, *, include_reference=False, server_view=False,
-                  split=None, fuse_qkv=None):
+                  split=None, fuse_qkv=None, compact_outputs=False):
     if server_view and backend_name != 'openfhe':
         raise ValueError('Server view requires an OpenFHE ciphertext.')
     backend, keys = {'openfhe': OpenFHEBackend, 'mock': MockBackend, 'gpu': GPUBackend,
-                     'gpu-desilo': DesiloBackend}[backend_name].create()
+                     'gpu-desilo': DesiloBackend}[backend_name].create(compact_outputs=compact_outputs)
     client = Client(backend, keys)
-    server = (ObservedServer if server_view else Server)(backend)
+    server = (ObservedServer if server_view else Server)(backend, compact_outputs=compact_outputs)
     reference, model, tokenizer = build_models(model_id, client, server, include_reference=include_reference,
                                                split=split, fuse_qkv=fuse_qkv)
     # Snapshot now: encryption of each subsequent input also encodes a plaintext.

@@ -42,7 +42,7 @@ class MockBackend:
         self.keygen_seconds = 0.0
 
     @classmethod
-    def create(cls, slots=8192):
+    def create(cls, slots=8192, *, compact_outputs=False):
         evaluator = cls(slots)
         return evaluator, _MockClientKeys(evaluator)
 
@@ -90,11 +90,11 @@ class OpenFHEBackend:
         self.counters = _counters()
 
     @classmethod
-    def create(cls):
+    def create(cls, *, compact_outputs=False):
         from .context import configure_threads, make_context
 
         configure_threads()
-        context, pair, keygen_seconds = make_context()
+        context, pair, keygen_seconds = make_context(right_rotations=compact_outputs)
         evaluator = cls(context)
         evaluator.keygen_seconds = keygen_seconds
         return evaluator, _OpenFHEClientKeys(evaluator, context, pair.publicKey, pair.secretKey)

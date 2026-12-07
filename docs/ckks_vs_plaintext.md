@@ -160,7 +160,7 @@ The server evaluates a fixed circuit. A ciphertext reveals nothing, so the serve
 | Causal mask | Compares position indices (public), then sets scores to $-\infty$ | Client |
 | Embedding lookup | Index into a table | Client |
 
-Polynomial approximations can replace some of these (for example a low-degree polynomial for GELU or `exp`). They cost multiplicative depth and need a known input range. Section 5e estimates what this costs for attention. Another agent is prototyping server-side nonlinear operations in `experiments/server_nonlinear*.py`.
+Polynomial approximations can replace some of these (for example a low-degree polynomial for GELU or `exp`). They cost multiplicative depth and need a known input range. Section 5e estimates what this costs for attention. [`server_nonlinear.md`](server_nonlinear.md) measures server-side GELU, LayerNorm, attention scores and softmax prototypes on real TinyStories-1M activations.
 
 ## 4. Why every linear layer needs a round trip
 
@@ -271,7 +271,7 @@ Plaintext prefill processes all $T$ prompt tokens in one batched matmul per laye
 
 The encrypted counts are exactly linear in $T$, because each position makes its own 49 calls. Plaintext prefill stays flat. The README run on 3M took 23.7 s of prefill for 4 tokens against 5.9 s per warm decode token.
 
-**Free saving: skip the output layer for the prompt.** The client needs the logits of the last position only. The HF argument `logits_to_keep=1` skips the vocabulary projection for the others. Exact counts at 8 tokens: 3,391 rotations and 960 multiplies instead of 3,832 and 4,096. With the calibrated costs the modeled server time falls from 12.77 s to 8.32 s (an estimate from counts times calibrated costs).
+**Free saving: skip the output layer for the prompt.** The client needs the logits of the last position only. The HF argument `logits_to_keep=1` skips the vocabulary projection for the others. Exact counts at 8 tokens: 3,391 rotations and 960 multiplies instead of 3,832 and 4,096. With the calibrated costs the modeled server time falls from 12.77 s to 8.32 s (an estimate from counts times calibrated costs). `model/streaming.py::stream_tokens` now passes `logits_to_keep=1`, so the demo and the benchmarks get this saving.
 
 **Packing several positions per ciphertext (estimate).** Under method A a ciphertext has `8192 / d_pad` blocks, and one position needs `d_out` of them. If `d_out` blocks are fewer than the available blocks, the remaining blocks can hold another position at no extra server cost.
 
@@ -320,6 +320,6 @@ Run one section with `uv run --locked python -m experiments.ckks_report <name>`.
 ## What did not work or is not measured
 
 - Wall-clock times were taken on a machine that other jobs shared. The prefill and attention sections show it: the same operations differed by a factor of two to five between runs. Operation counts are exact and times are not.
-- The all-server attention cost is a model. Nobody built a working encrypted softmax or attention here.
+- The all-server attention cost here is a model. [`server_nonlinear.md`](server_nonlinear.md) built encrypted attention scores and a softmax for one head of block 0; it fails on deeper blocks without a homomorphic max.
 - Slot-packing savings are estimates from operation counts and the calibrated costs in `RESULTS.md`.
 - RoPE is a stand-alone demonstration on a random vector. It is not inside a model, because GPT-Neo has no RoPE.

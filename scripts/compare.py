@@ -11,7 +11,7 @@ from results import RESULTS, write_section
 PROMPTS = ('Once upon a time', 'The little dog', 'Lily wanted to')
 
 
-def run(backend_name, model_id, *, write=True):
+def run(backend_name, model_id, *, write=True, compact=False):
     configure_threads()
     from torch import nn
     from model.runtime import build_runtime
@@ -19,7 +19,7 @@ def run(backend_name, model_id, *, write=True):
     from model.equivalence import compare_prompt
 
     mock = backend_name == 'mock'
-    runtime = build_runtime(backend_name, model_id, include_reference=True)
+    runtime = build_runtime(backend_name, model_id, include_reference=True, compact_outputs=compact)
     backend, server = runtime.backend, runtime.server
     reference, encrypted, tokenizer = runtime.reference, runtime.model, runtime.tokenizer
     originals = {n for n, m in reference.named_modules() if isinstance(m, nn.Linear)}
@@ -72,9 +72,10 @@ if __name__ == '__main__':
     parser.add_argument('--backend', choices=['mock', 'openfhe', 'gpu', 'gpu-desilo'], required=True)
     parser.add_argument('--model', choices=[f'roneneldan/TinyStories-{s}M' for s in (1, 3, 8)])
     parser.add_argument('--no-write', action='store_true')
+    parser.add_argument('--compact', action='store_true', help='compact method A outputs; never writes RESULTS.md')
     args = parser.parse_args()
     try:
-        success = run(args.backend, args.model or calibrated_model(), write=not args.no_write)
+        success = run(args.backend, args.model or calibrated_model(), write=not (args.no_write or args.compact), compact=args.compact)
     except Exception as exc:
         print(f'FAIL: {exc}', flush=True)
         raise

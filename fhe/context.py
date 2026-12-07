@@ -17,7 +17,13 @@ def configure_threads():
     os.environ.setdefault("OMP_NUM_THREADS", str(min(physical, len(os.sched_getaffinity(0)))))
 
 
-def make_context():
+def rotation_shifts(slots=SLOTS, *, right=False):
+    """Power-of-two left shifts, and with `right` also the matching right shifts."""
+    shifts = [1 << i for i in range(slots.bit_length() - 1)]
+    return shifts + [-shift for shift in shifts] if right else shifts
+
+
+def make_context(*, right_rotations=False):
     from openfhe import CCParamsCKKSRNS, GenCryptoContext, PKESchemeFeature, SecurityLevel
 
     params = CCParamsCKKSRNS()
@@ -32,5 +38,5 @@ def make_context():
         cc.Enable(feature)
     start = perf_counter()
     keys = cc.KeyGen()
-    cc.EvalRotateKeyGen(keys.secretKey, [1 << i for i in range(SLOTS.bit_length() - 1)])
+    cc.EvalRotateKeyGen(keys.secretKey, rotation_shifts(right=right_rotations))
     return cc, keys, perf_counter() - start

@@ -22,6 +22,11 @@ def main():
         action='store_true',
         help='encrypt shared Q/K/V attention input once and evaluate in one server round trip',
     )
+    parser.add_argument(
+        '--compact',
+        action='store_true',
+        help='pack several method A output chunks into one ciphertext before download (needs right-rotation keys)',
+    )
     display = parser.add_mutually_exclusive_group()
     display.add_argument('--server-view', action='store_true',
                          help='show client and server views side by side (OpenFHE only)')
@@ -47,8 +52,8 @@ def main():
 
     model_id = args.model or calibrated_model()
     runtime = build_runtime(args.backend, model_id, include_reference=args.compare,
-                            server_view=args.server_view, split=policy)
-    print(f'Backend: {args.backend} | Model: {model_id} | Split: {policy.label}', flush=True)
+                            server_view=args.server_view, split=policy, compact_outputs=args.compact)
+    print(f'Backend: {args.backend} | Model: {model_id} | Split: {policy.label}' + (' | compact outputs' if args.compact else ''), flush=True)
     steps = stream_tokens(runtime.model, runtime.tokenizer, args.prompt, args.max_new_tokens)
     if args.server_view or args.compare:
         from rich.live import Live

@@ -1,0 +1,228 @@
+{
+  "metadata": {
+    "backend": "gpu",
+    "model": "roneneldan/TinyStories-1M",
+    "model_short": "1M",
+    "prompt": "Once upon a time",
+    "tokens": 10,
+    "policies": [
+      "all",
+      "all+fuse_qkv",
+      "no_lm_head+fuse_qkv"
+    ],
+    "command": "uv run --locked python scripts/bench_split.py --backend gpu --model roneneldan/TinyStories-1M --policies all,all+fuse_qkv,no_lm_head+fuse_qkv --tokens 10 --prompt \"Once upon a time\" --compact",
+    "network_profiles": {
+      "localhost": {
+        "rtt_s": 0.0,
+        "bandwidth_bytes_per_s": null
+      },
+      "lan": {
+        "rtt_s": 0.0005,
+        "bandwidth_bytes_per_s": 125000000.0
+      },
+      "wan": {
+        "rtt_s": 0.03,
+        "bandwidth_bytes_per_s": 12500000.0
+      }
+    }
+  },
+  "reference": {
+    "prompt_tokens": 4,
+    "token_ids": [
+      11,
+      612,
+      373,
+      257,
+      1310,
+      2576,
+      3706,
+      20037,
+      13,
+      1375
+    ],
+    "continuation": ", there was a little girl named Lily. She",
+    "prefill_s": 0.0033769459696486592,
+    "warm_s_per_token": 0.0013152718828577134,
+    "total_linear_flops_per_token": 7222400,
+    "total_linear_params": 3612736
+  },
+  "policies": [
+    {
+      "policy": "all+compact",
+      "base_policy": "all",
+      "compact": true,
+      "fuse_qkv": false,
+      "encrypted_layers": 49,
+      "client_linear_layers": 0,
+      "setup_keygen_s": 0.18388599599711597,
+      "setup_encoding_s": 0.05723903048783541,
+      "setup_encoded_plaintexts": 584,
+      "calls_per_token": 49,
+      "round_trips_per_token": 49,
+      "rotations_per_token": 495,
+      "plain_mults_per_token": 576,
+      "encryptions_per_token": 49,
+      "decryptions_per_token": 55,
+      "prefill_s": 0.13898039306513965,
+      "warm_emissions": 9,
+      "warm_s": 0.038102775669863656,
+      "warm_server_s": 0.020909532710599404,
+      "warm_encrypt_s": 0.004039987559533781,
+      "warm_decrypt_s": 0.009886733592591353,
+      "warm_client_other_s": 0.0032665218071391187,
+      "bytes_up_per_token": 51434369,
+      "bytes_down_per_token": 30738249,
+      "total_bytes_per_token": 82172618,
+      "traffic_source": "estimated_from_openfhe_ct_size",
+      "ciphertext_sizes_bytes": {
+        "input_bytes": 1049681,
+        "output_bytes_by_method": {
+          "A": 525501,
+          "B": 787743
+        },
+        "source": "estimated_from_openfhe_ct_size"
+      },
+      "modeled_latency_s": {
+        "localhost": 0.038102775669863656,
+        "lan": 0.7199837196698637,
+        "wan": 8.081912215669863
+      },
+      "client_linear_flops_per_token": 0,
+      "client_linear_params": 0,
+      "greedy_matches": 10,
+      "tokens_requested": 10,
+      "greedy_match_all": true,
+      "token_ids": [
+        11,
+        612,
+        373,
+        257,
+        1310,
+        2576,
+        3706,
+        20037,
+        13,
+        1375
+      ],
+      "continuation": ", there was a little girl named Lily. She"
+    },
+    {
+      "policy": "all+fuse_qkv+compact",
+      "base_policy": "all",
+      "compact": true,
+      "fuse_qkv": true,
+      "encrypted_layers": 49,
+      "client_linear_layers": 0,
+      "setup_keygen_s": 0.0057298330357298255,
+      "setup_encoding_s": 0.048643260495737195,
+      "setup_encoded_plaintexts": 584,
+      "calls_per_token": 49,
+      "round_trips_per_token": 33,
+      "rotations_per_token": 495,
+      "plain_mults_per_token": 576,
+      "encryptions_per_token": 33,
+      "decryptions_per_token": 55,
+      "prefill_s": 0.1193657029652968,
+      "warm_emissions": 9,
+      "warm_s": 0.0348981322410206,
+      "warm_server_s": 0.02073523979116645,
+      "warm_encrypt_s": 0.0028308334165356224,
+      "warm_decrypt_s": 0.008404751955014136,
+      "warm_client_other_s": 0.00292730707830439,
+      "bytes_up_per_token": 34639473,
+      "bytes_down_per_token": 30738249,
+      "total_bytes_per_token": 65377722,
+      "traffic_source": "estimated_from_openfhe_ct_size",
+      "ciphertext_sizes_bytes": {
+        "input_bytes": 1049681,
+        "output_bytes_by_method": {
+          "A": 525501,
+          "B": 787743
+        },
+        "source": "estimated_from_openfhe_ct_size"
+      },
+      "modeled_latency_s": {
+        "localhost": 0.0348981322410206,
+        "lan": 0.5744199082410206,
+        "wan": 6.255115892241021
+      },
+      "client_linear_flops_per_token": 0,
+      "client_linear_params": 0,
+      "greedy_matches": 10,
+      "tokens_requested": 10,
+      "greedy_match_all": true,
+      "token_ids": [
+        11,
+        612,
+        373,
+        257,
+        1310,
+        2576,
+        3706,
+        20037,
+        13,
+        1375
+      ],
+      "continuation": ", there was a little girl named Lily. She"
+    },
+    {
+      "policy": "no_lm_head+fuse_qkv+compact",
+      "base_policy": "no_lm_head",
+      "compact": true,
+      "fuse_qkv": true,
+      "encrypted_layers": 48,
+      "client_linear_layers": 1,
+      "setup_keygen_s": 0.0054157699923962355,
+      "setup_encoding_s": 0.004209961858578026,
+      "setup_encoded_plaintexts": 136,
+      "calls_per_token": 48,
+      "round_trips_per_token": 32,
+      "rotations_per_token": 432,
+      "plain_mults_per_token": 128,
+      "encryptions_per_token": 32,
+      "decryptions_per_token": 48,
+      "prefill_s": 0.11487959790974855,
+      "warm_emissions": 9,
+      "warm_s": 0.029836269897512264,
+      "warm_server_s": 0.01587967891504781,
+      "warm_encrypt_s": 0.0027183500092683565,
+      "warm_decrypt_s": 0.008165736411077281,
+      "warm_client_other_s": 0.0030725045621188152,
+      "bytes_up_per_token": 33589792,
+      "bytes_down_per_token": 25224048,
+      "total_bytes_per_token": 58813840,
+      "traffic_source": "estimated_from_openfhe_ct_size",
+      "ciphertext_sizes_bytes": {
+        "input_bytes": 1049681,
+        "output_bytes_by_method": {
+          "A": 525501,
+          "B": 787743
+        },
+        "source": "estimated_from_openfhe_ct_size"
+      },
+      "modeled_latency_s": {
+        "localhost": 0.029836269897512264,
+        "lan": 0.5163469898975123,
+        "wan": 5.694943469897511
+      },
+      "client_linear_flops_per_token": 6432896,
+      "client_linear_params": 3216448,
+      "greedy_matches": 10,
+      "tokens_requested": 10,
+      "greedy_match_all": true,
+      "token_ids": [
+        11,
+        612,
+        373,
+        257,
+        1310,
+        2576,
+        3706,
+        20037,
+        13,
+        1375
+      ],
+      "continuation": ", there was a little girl named Lily. She"
+    }
+  ]
+}

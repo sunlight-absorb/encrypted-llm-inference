@@ -27,7 +27,7 @@ def backend_and_keys(request):
     if request.param == "mock":
         from fhe.backend import MockBackend
 
-        backend, keys = MockBackend.create()
+        backend, keys = MockBackend.create(compact_outputs=True)
     elif request.param in ("gpu", "gpu-desilo"):
         pytest.importorskip("heongpu" if request.param == "gpu" else "desilofhe")
         if not cuda_available():
@@ -35,15 +35,15 @@ def backend_and_keys(request):
         if request.param == "gpu":
             from fhe.gpu_backend import GPUBackend
 
-            backend, keys = GPUBackend.create()
+            backend, keys = GPUBackend.create(compact_outputs=True)
         else:
             from fhe.desilo_backend import DesiloBackend
 
-            backend, keys = DesiloBackend.create()
+            backend, keys = DesiloBackend.create(compact_outputs=True)
     else:
         from fhe.backend import OpenFHEBackend
 
-        backend, keys = OpenFHEBackend.create()
+        backend, keys = OpenFHEBackend.create(compact_outputs=True)
     return request.param, backend, keys
 
 
@@ -58,25 +58,35 @@ def expected_method(d_out, d_in, slots, rot_ms, mult_ms, plaintext_bytes):
     return "A"
 
 
-def assert_evaluation_counts(before, after, method, d_out, d_in, slots, bias):
+def assert_evaluation_counts(before, after, method, d_out, d_in, slots, bias, compact=False):
     d_pad = 1 << (d_in - 1).bit_length()
     if method == "A":
         chunks = (d_out + slots // d_pad - 1) // (slots // d_pad)
         rotations = chunks * (d_pad.bit_length() - 1)
         multiplies = chunks
         additions = rotations
+        decryptions = chunks
+        biases = chunks if bias else 0
+        if compact and d_pad > 1:
+            # Per chunk one mask product. Per run of d_pad chunks, one merge per extra chunk and one bias.
+            decryptions = -(-chunks // d_pad)
+            rotations += chunks - decryptions
+            additions += chunks - decryptions
+            multiplies *= 2
+            biases = decryptions if bias else 0
     else:
         chunks = (d_out + slots - 1) // slots
         rotations = d_pad - 1
         multiplies = chunks * d_pad
         additions = chunks * (d_pad - 1)
-    additions += chunks if bias else 0
+        decryptions = chunks
+        biases = chunks if bias else 0
     expected = {
         "rotate": rotations,
         "mul_plain": multiplies,
-        "add": additions,
+        "add": additions + biases,
         "encrypt": 1,
-        "decrypt": chunks,
+        "decrypt": decryptions,
     }
     assert {key: after[key] - before[key] for key in expected} == expected
 
@@ -159,6 +169,64 @@ def test_mock_small_slots_multichunk(method, d_out, d_in, bias):
     np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-9)
     assert actual.shape == (d_out,)
     assert_evaluation_counts(before, backend.counters, chosen, d_out, d_in, 8, bias)
+
+
+COMPACT_SHAPES = [(5, 3), (256, 256), (1024, 256), (256, 1024), (12000, 2), (9, 1)]
+
+
+@pytest.mark.parametrize("d_out,d_in", COMPACT_SHAPES, ids=lambda value: str(value))
+@pytest.mark.parametrize("bias", [False, True], ids=["no_bias", "bias"])
+def test_compact_outputs(backend_and_keys, d_out, d_in, bias):
+    backend_name, backend, keys = backend_and_keys
+    rng = np.random.default_rng(2024 + d_out + d_in)
+    weights = rng.standard_normal((d_out, d_in)) * 0.1
+    x = rng.standard_normal(d_in) * 0.1
+    b = rng.standard_normal(d_out) * 0.1 if bias else None
+    server = Server(backend, compact_outputs=True)
+    client = Client(backend, keys)
+    spec = server.register_linear("compact", weights, b, method="A")
+    d_pad = 1 << (d_in - 1).bit_length()
+    assert spec.compact == (d_pad > 1)
+    assert spec.n_outputs == (-(-spec.n_chunks // d_pad) if spec.compact else spec.n_chunks)
+    before = dict(backend.counters)
+    actual = client.encrypted_linear(server, spec, x)
+    expected = weights @ x + (b if b is not None else 0)
+    np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-9 if backend_name == "mock" else 1e-6)
+    assert_evaluation_counts(before, backend.counters, "A", d_out, d_in, backend.slots, bias, compact=True)
+    assert server.stats["downloaded_cts"] == spec.n_outputs
+
+
+def test_compact_outputs_pack_more_chunks_than_d_pad(backend_and_keys):
+    _, backend, _ = backend_and_keys
+    server = Server(backend, compact_outputs=True)
+    spec = server.register_linear("tall", np.ones((12000, 2)) * 0.01, method="A")
+    assert (spec.d_pad, spec.n_chunks, spec.n_outputs) == (2, 3, 2)
+
+
+def test_compact_outputs_are_opt_in_and_skip_method_b(backend_and_keys):
+    _, backend, _ = backend_and_keys
+    plain = Server(backend).register_linear("plain", np.ones((5, 3)), method="A")
+    assert not plain.compact and plain.n_outputs == plain.n_chunks
+    assert not Server(backend, compact_outputs=True).register_linear("b", np.ones((5, 3)), method="B").compact
+
+
+@pytest.mark.parametrize("d_out,d_in", [(17, 3), (17, 2), (33, 2), (9, 1), (5, 5), (40, 4)])
+@pytest.mark.parametrize("bias", [False, True])
+def test_mock_compact_outputs_small_slots(d_out, d_in, bias):
+    from fhe.backend import MockBackend
+
+    backend, keys = MockBackend.create(slots=8)
+    server = Server(backend, costs=OperationCosts(ROT_MS, MULT_MS, 64), compact_outputs=True)
+    client = Client(backend, keys)
+    rng = np.random.default_rng(77 + d_out + d_in)
+    weights = rng.standard_normal((d_out, d_in))
+    x = rng.standard_normal(d_in)
+    b = rng.standard_normal(d_out) if bias else None
+    spec = server.register_linear("small", weights, b, method="A")
+    before = dict(backend.counters)
+    actual = client.encrypted_linear(server, spec, x)
+    np.testing.assert_allclose(actual, weights @ x + (b if b is not None else 0), rtol=0, atol=1e-9)
+    assert_evaluation_counts(before, backend.counters, "A", d_out, d_in, 8, bias, compact=True)
 
 
 @pytest.mark.parametrize("plaintext_bytes,expected", [

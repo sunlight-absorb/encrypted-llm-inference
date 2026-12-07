@@ -9,8 +9,9 @@ from .matvec import LayerSpec, OperationCosts, PackedLinear, pack_input, pack_li
 
 
 class Server:
-    def __init__(self, backend: Backend, *, costs: OperationCosts | None = None):
+    def __init__(self, backend: Backend, *, costs: OperationCosts | None = None, compact_outputs=False):
         self.backend = backend
+        self.compact_outputs = compact_outputs
         self.costs = OperationCosts.from_results() if costs is None else costs
         self.layers: dict[str, PackedLinear] = {}
         self.encoding_seconds = 0.0
@@ -20,7 +21,7 @@ class Server:
         if name in self.layers:
             raise ValueError(f'layer already registered: {name}')
         start = perf_counter()
-        layer = pack_linear(self.backend, name, W, b, method, self.costs)
+        layer = pack_linear(self.backend, name, W, b, method, self.costs, self.compact_outputs)
         self.encoding_seconds += perf_counter() - start
         self.layers[name] = layer
         return layer.spec
