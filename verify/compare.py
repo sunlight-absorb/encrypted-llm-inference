@@ -247,7 +247,9 @@ def verify_prompt(
             f"expected {n_tokens} encrypted steps/logits, got {len(enc_ids)} steps and {len(enc_logits)} logits"
         )
 
-    expected_calls = n_layers * (len(prompt_ids) + max(n_tokens - 1, 0)) if n_tokens > 0 else 0
+    prompt_positions = len(prompt_ids)
+    # stream_tokens projects only the last position onto the vocabulary, so lm_head runs once per step.
+    expected_calls = n_layers * (prompt_positions + n_tokens - 1) - (prompt_positions - 1) if n_tokens > 0 else 0
 
     steps: list[StepComparison] = []
     same_prefix = True

@@ -39,7 +39,7 @@ def stream_tokens(model, tokenizer, prompt: str, max_new_tokens: int):
     for index in range(1, max_new_tokens + 1):
         with torch.inference_mode():
             output = model(input_ids=input_ids, attention_mask=attention_mask,
-                           past_key_values=cache, use_cache=True)
+                           past_key_values=cache, use_cache=True, logits_to_keep=1)
             cache = output.past_key_values
             if cache is None and index < max_new_tokens:
                 raise RuntimeError("model did not return a KV cache")

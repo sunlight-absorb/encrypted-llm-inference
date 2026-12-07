@@ -165,9 +165,12 @@ def test_split_policies_replace_exact_subset_and_match_tokens(split, expected_en
     split_ids = [s.token_id for s in stream_tokens(runtime.model, runtime.tokenizer, PROMPT, 3)]
     assert split_ids == ref_ids
 
-    # Prompt "Once upon a time" has 4 tokens + 2 cached decode tokens = 6 positions total.
-    assert runtime.backend.counters["encrypt"] == expected_encrypted * 6
-    assert runtime.server.stats["round_trips"] == expected_encrypted * 6
+    # 4 prompt tokens + 2 cached decode tokens = 6 positions per block layer;
+    # lm_head projects only the last position, so it runs once per generated token.
+    lm_head_calls = 3 if "lm_head" in encrypted_names else 0
+    expected_calls = (expected_encrypted - bool(lm_head_calls)) * 6 + lm_head_calls
+    assert runtime.backend.counters["encrypt"] == expected_calls
+    assert runtime.server.stats["round_trips"] == expected_calls
 
 
 def test_fused_qkv_matches_unfused_and_reduces_encryptions_and_round_trips():
@@ -185,16 +188,15 @@ def test_fused_qkv_matches_unfused_and_reduces_encryptions_and_round_trips():
     assert unfused_ids == ref_ids
     assert fused_ids == unfused_ids
 
-    # 4 prompt tokens + 4 cached decode tokens = 8 token positions total.
-    # Unfused: 49 encryptions and 49 round trips per position.
-    # Fused QKV: 8 blocks save 2 encryptions/round-trips each -> 33 per position.
-    assert unfused.backend.counters["encrypt"] == 49 * 8
-    assert fused.backend.counters["encrypt"] == 33 * 8
+    # 4 prompt tokens + 4 cached decode tokens = 8 positions for the 48 block layers;
+    # lm_head runs once per generated token (5). Fused QKV saves 2 of 6 block calls -> 32 per position.
+    assert unfused.backend.counters["encrypt"] == 48 * 8 + 5
+    assert fused.backend.counters["encrypt"] == 32 * 8 + 5
     assert fused.backend.counters["encrypt"] < unfused.backend.counters["encrypt"]
 
-    assert unfused.server.stats["round_trips"] == 49 * 8
-    assert fused.server.stats["round_trips"] == 33 * 8
-    assert fused.server.stats["layer_calls"] == unfused.server.stats["layer_calls"] == 49 * 8
+    assert unfused.server.stats["round_trips"] == 48 * 8 + 5
+    assert fused.server.stats["round_trips"] == 32 * 8 + 5
+    assert fused.server.stats["layer_calls"] == unfused.server.stats["layer_calls"] == 48 * 8 + 5
     assert fused.backend.counters["rotate"] == unfused.backend.counters["rotate"]
     assert fused.backend.counters["mul_plain"] == unfused.backend.counters["mul_plain"]
     assert fused.backend.counters["decrypt"] == unfused.backend.counters["decrypt"]
