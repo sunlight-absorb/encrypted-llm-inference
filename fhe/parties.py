@@ -14,6 +14,7 @@ class Server:
         self.costs = OperationCosts.from_results() if costs is None else costs
         self.layers: dict[str, PackedLinear] = {}
         self.encoding_seconds = 0.0
+        self.stats = dict.fromkeys(('round_trips', 'layer_calls', 'uploaded_cts', 'downloaded_cts'), 0)
 
     def register_linear(self, name, W, b=None, *, method='auto') -> LayerSpec:
         if name in self.layers:
@@ -25,7 +26,22 @@ class Server:
         return layer.spec
 
     def linear(self, name, ct_x):
-        return self.layers[name].forward(self.backend, ct_x)
+        outputs = self.layers[name].forward(self.backend, ct_x)
+        self.stats['round_trips'] += 1
+        self.stats['layer_calls'] += 1
+        self.stats['uploaded_cts'] += 1
+        self.stats['downloaded_cts'] += len(outputs)
+        return outputs
+
+    def linear_many(self, names, ct_x):
+        if not names:
+            raise ValueError('names must not be empty')
+        grouped = [self.layers[name].forward(self.backend, ct_x) for name in names]
+        self.stats['round_trips'] += 1
+        self.stats['layer_calls'] += len(names)
+        self.stats['uploaded_cts'] += 1
+        self.stats['downloaded_cts'] += sum(len(outputs) for outputs in grouped)
+        return grouped
 
 
 class Client:
@@ -49,3 +65,19 @@ class Client:
         self.timings['server'] += perf_counter() - encrypted
         self.timings['encrypt'] += encrypted - start
         return unpack_output(spec, (self._decrypt(ct) for ct in outputs))
+
+    def encrypted_linear_many(self, server: Server, specs: list[LayerSpec], x: np.ndarray) -> list[np.ndarray]:
+        if not specs:
+            return []
+        first = specs[0]
+        if any(spec.d_in != first.d_in or spec.d_pad != first.d_pad for spec in specs[1:]):
+            raise ValueError('fused layers must share input dimensions')
+        packed = pack_input(first, x, self.backend.slots)
+        start = perf_counter()
+        ct_x = self.keys.encrypt(packed)
+        encrypted = perf_counter()
+        grouped = server.linear_many([spec.name for spec in specs], ct_x)
+        self.timings['server'] += perf_counter() - encrypted
+        self.timings['encrypt'] += encrypted - start
+        return [unpack_output(spec, (self._decrypt(ct) for ct in outputs))
+                for spec, outputs in zip(specs, grouped)]

@@ -25,6 +25,15 @@ class ServerCall:
     seconds: float
 
 
+def _fused_label(names):
+    parents = {name.rpartition('.')[0] for name in names}
+    if len(parents) == 1:
+        parent = next(iter(parents))
+        children = ','.join(name.rpartition('.')[2] for name in names)
+        return f'{parent}.{{{children}}}' if parent else f'{{{children}}}'
+    return '+'.join(names)
+
+
 class ObservedServer(Server):
     """Record each exchange as the serialized bytes a networked server would receive and send."""
 
@@ -44,6 +53,19 @@ class ObservedServer(Server):
                                      len(outputs), sent_bytes, seconds))
         return outputs
 
+    def linear_many(self, names, ct_x):
+        from openfhe import BINARY, Serialize
+
+        received_at = perf_counter()
+        received = Serialize(ct_x, BINARY)
+        grouped = super().linear_many(names, ct_x)
+        seconds = perf_counter() - received_at
+        outputs = [ct for chunk_list in grouped for ct in chunk_list]
+        sent_bytes = sum(len(Serialize(ct, BINARY)) for ct in outputs)
+        self.calls.append(ServerCall(_fused_label(names), received_at, len(received), sha256(received).hexdigest(),
+                                     len(outputs), sent_bytes, seconds))
+        return grouped
+
 
 @dataclass
 class Runtime:
@@ -58,14 +80,16 @@ class Runtime:
     encoded_plaintexts: int
 
 
-def build_runtime(backend_name, model_id, *, include_reference=False, server_view=False):
+def build_runtime(backend_name, model_id, *, include_reference=False, server_view=False,
+                  split=None, fuse_qkv=None):
     if server_view and backend_name != 'openfhe':
         raise ValueError('Server view requires an OpenFHE ciphertext.')
     backend, keys = {'openfhe': OpenFHEBackend, 'mock': MockBackend, 'gpu': GPUBackend,
                      'gpu-desilo': DesiloBackend}[backend_name].create()
     client = Client(backend, keys)
     server = (ObservedServer if server_view else Server)(backend)
-    reference, model, tokenizer = build_models(model_id, client, server, include_reference=include_reference)
+    reference, model, tokenizer = build_models(model_id, client, server, include_reference=include_reference,
+                                               split=split, fuse_qkv=fuse_qkv)
     # Snapshot now: encryption of each subsequent input also encodes a plaintext.
     return Runtime(model, reference, tokenizer, backend, client, server, backend.keygen_seconds,
                    server.encoding_seconds, backend.counters['encode'])
