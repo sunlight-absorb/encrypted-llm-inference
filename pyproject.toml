@@ -3,7 +3,12 @@ requires = ["setuptools>=78"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["fhe", "model"]
+packages = ["fhe", "model", "verify"]
+
+[tool.pytest.ini_options]
+markers = [
+    "slow: slow OpenFHE end-to-end verification tests (skipped unless -m slow or RUN_SLOW_TESTS=1)",
+]
 
 [project]
 name = "encrypted-llm-inference"
