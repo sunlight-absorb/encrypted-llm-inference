@@ -8,7 +8,7 @@ from .backend import _counters, _vector
 from .context import DEPTH, FIRST_MOD_BITS, RING_DIM, SCALE_BITS, rotation_shifts
 
 POOL_INITIAL_BYTES = 1 << 30
-POOL_MAX_BYTES = 8 << 30
+POOL_MAX_BYTES = 20 << 30
 
 
 class _Plain:

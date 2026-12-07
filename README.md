@@ -2,6 +2,10 @@
 
 Can a language model continue a story without giving the server the words? This demo runs TinyStories on a CPU. The client holds the secret key and streams the text. The server evaluates linear layers with plaintext weights and OpenFHE ciphertexts.
 
+## Extension
+
+[EXTENSION.md](EXTENSION.md) extends this project. It adds GPU CKKS backends (`--backend gpu`, `--backend gpu-desilo`), which run 63 to 69 times faster than the CPU and make TinyStories-8M and 33M practical. It adds configurable client/server splits (`--split`, `--fuse-qkv`), output compaction (`--compact`), and a three-way verification suite (`scripts/verify.py`). It also analyzes how CKKS changes the computation. The sections below describe the original CPU baseline.
+
 ## Run the demo
 
 Use Linux x86_64 and `uv`. The locked environment uses CPython 3.12. The first run needs internet access for dependencies, model weights and tokenizer files.

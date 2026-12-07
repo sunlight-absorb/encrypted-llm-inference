@@ -191,7 +191,7 @@ def benchmark_policy(
         ref_steps = list(stream_tokens(runtime.reference, runtime.tokenizer, prompt, tokens))
         reference_ids = [step.token_id for step in ref_steps]
         ref_warm = [step.seconds for step in ref_steps[1:]]
-        _, total_linear_flops, total_linear_params = _client_linear_stats(runtime.reference)
+        total_linear_layers, total_linear_flops, total_linear_params = _client_linear_stats(runtime.reference)
         prompt_tokens = int(runtime.tokenizer(prompt, return_tensors="pt")["input_ids"].shape[1])
         reference_result = {
             "prompt_tokens": prompt_tokens,
@@ -199,6 +199,7 @@ def benchmark_policy(
             "continuation": "".join(step.text for step in ref_steps),
             "prefill_s": ref_steps[0].seconds if ref_steps else 0.0,
             "warm_s_per_token": _mean_or_none(ref_warm),
+            "total_linear_layers": total_linear_layers,
             "total_linear_flops_per_token": total_linear_flops,
             "total_linear_params": total_linear_params,
         }
@@ -341,10 +342,11 @@ def render_markdown(payload: dict) -> str:
         )
     elif "estimated_from_openfhe_ct_size" in traffic_sources:
         traffic_note = (
-            "Compute timings are from the `mock` backend (NumPy, NOT encrypted). "
             "Traffic bytes are estimated by multiplying per-token ciphertext counts by measured OpenFHE CKKS "
             "serialized ciphertext sizes (1,049,681 B input / 787,743 B output per ciphertext)."
         )
+        if meta["backend"] == "mock":
+            traffic_note = "Compute timings are from the `mock` backend (NumPy, NOT encrypted). " + traffic_note
     else:
         traffic_note = "Zero encrypted ciphertexts transferred."
 
@@ -356,7 +358,7 @@ def render_markdown(payload: dict) -> str:
         f"- Backend: `{meta['backend']}` | Model: `{meta['model']}`",
         f"- Prompt: {json.dumps(meta['prompt'])} ({ref['prompt_tokens']} prompt tokens) | Generated tokens: {meta['tokens']} (1 prefill + {max(meta['tokens'] - 1, 0)} warm cached decode)",
         f"- Plaintext reference: prefill {ref['prefill_s']:.4f} s, warm {ref['warm_s_per_token'] or 0.0:.4f} s/token, continuation {json.dumps(ref['continuation'])}",
-        f"- Total linear layers: 49 ({total_flops / 1e6:.3f} MFLOPs/token, {total_params:,} linear params)",
+        f"- Total linear layers: {ref['total_linear_layers']} ({total_flops / 1e6:.3f} MFLOPs/token, {total_params:,} linear params)",
         f"- Traffic note: {traffic_note}",
         "- Timing note: CPU timings may reflect noise from concurrent workloads on this host; operation counts, round trips, ciphertext counts, and serialized byte sizes are deterministic.",
         "- Client FLOPs / privacy note: keeping linear layers on the client runs `2 * d_out * d_in (+ d_out bias)` plaintext FLOPs/token on the client and requires the client to hold those layers' weights in plaintext.",
