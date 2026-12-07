@@ -1,15 +1,9 @@
 """Fast OpenFHE correctness tests for server-side non-linear and ct x ct operations."""
 
 import math
-from pathlib import Path
-import sys
 
 import numpy as np
 import pytest
-
-_ROOT = str(Path(__file__).resolve().parent.parent)
-if _ROOT not in sys.path:
-    sys.path.insert(0, _ROOT)
 
 from experiments.server_nonlinear.attention import (
     attention_scores_per_token,

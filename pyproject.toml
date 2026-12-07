@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 packages = ["fhe", "model", "verify"]
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 markers = [
     "slow: slow OpenFHE end-to-end verification tests (skipped unless -m slow or RUN_SLOW_TESTS=1)",
 ]

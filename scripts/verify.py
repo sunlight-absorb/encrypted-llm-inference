@@ -139,7 +139,7 @@ def _format_markdown(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--backend", choices=["mock", "openfhe"], required=True)
+    parser.add_argument("--backend", choices=["mock", "openfhe", "gpu", "gpu-desilo"], required=True)
     parser.add_argument("--model", default="roneneldan/TinyStories-1M")
     parser.add_argument("--tokens", type=int, default=20)
     parser.add_argument("--prompts-file", default=None)

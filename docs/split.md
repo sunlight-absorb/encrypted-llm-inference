@@ -87,9 +87,9 @@ We analyzed packing multiple prompt positions into one ciphertext during prefill
 ## 4. Measured Results
 
 All benchmark artifacts (Markdown + JSON) are under `results/`:
-- [split_openfhe_1M.md](file:///home/ActiveHybrid7/School/deep_learning/.agy-worktrees/final_project_extended-split/results/split_openfhe_1M.md) (`results/split_openfhe_1M.json`)
-- [split_mock_1M.md](file:///home/ActiveHybrid7/School/deep_learning/.agy-worktrees/final_project_extended-split/results/split_mock_1M.md) (`results/split_mock_1M.json`)
-- [split_mock_3M.md](file:///home/ActiveHybrid7/School/deep_learning/.agy-worktrees/final_project_extended-split/results/split_mock_3M.md) (`results/split_mock_3M.json`)
+- [split_openfhe_1M.md](../results/split_openfhe_1M.md) (`results/split_openfhe_1M.json`)
+- [split_mock_1M.md](../results/split_mock_1M.md) (`results/split_mock_1M.json`)
+- [split_mock_3M.md](../results/split_mock_3M.md) (`results/split_mock_3M.json`)
 
 > **Host contention caveat (measured timings are noisy):** During the OpenFHE TinyStories-1M run, concurrent CPU workloads from other agents pushed the 8-core host load average to ~22–28. Default `OMP_NUM_THREADS=8` suffered severe OpenMP barrier spin-wait thrashing (>10x slowdown, causing an initial run to be cancelled); the recorded run used `OMP_WAIT_POLICY=PASSIVE OMP_NUM_THREADS=4` to finish all 6 presets (5 tokens each) in 5m10s. Consequently, wall-clock seconds below reflect fluctuating host contention (e.g. `all` ran during heavier contention than `all+fuse_qkv` despite identical server rotations/multiplies, and `attention` ran during heavier contention than `mlp`). **All operation counts, round trips, ciphertext counts, serialized byte sizes, client FLOPs, and greedy token matches are deterministic.** Final clean wall-clock timings should be rerun serially on an idle host.
 
