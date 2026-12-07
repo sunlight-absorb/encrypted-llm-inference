@@ -88,23 +88,88 @@ We analyzed packing multiple prompt positions into one ciphertext during prefill
 
 All benchmark artifacts (Markdown + JSON) are under `results/`:
 - [split_openfhe_1M.md](../results/split_openfhe_1M.md) (`results/split_openfhe_1M.json`)
+- [split_gpu_1M.md](../results/split_gpu_1M.md) (`results/split_gpu_1M.json`)
+- [split_gpu_3M.md](../results/split_gpu_3M.md) (`results/split_gpu_3M.json`)
 - [split_mock_1M.md](../results/split_mock_1M.md) (`results/split_mock_1M.json`)
 - [split_mock_3M.md](../results/split_mock_3M.md) (`results/split_mock_3M.json`)
 
-> **Host contention caveat (measured timings are noisy):** During the OpenFHE TinyStories-1M run, concurrent CPU workloads from other agents pushed the 8-core host load average to ~22–28. Default `OMP_NUM_THREADS=8` suffered severe OpenMP barrier spin-wait thrashing (>10x slowdown, causing an initial run to be cancelled); the recorded run used `OMP_WAIT_POLICY=PASSIVE OMP_NUM_THREADS=4` to finish all 6 presets (5 tokens each) in 5m10s. Consequently, wall-clock seconds below reflect fluctuating host contention (e.g. `all` ran during heavier contention than `all+fuse_qkv` despite identical server rotations/multiplies, and `attention` ran during heavier contention than `mlp`). **All operation counts, round trips, ciphertext counts, serialized byte sizes, client FLOPs, and greedy token matches are deterministic.** Final clean wall-clock timings should be rerun serially on an idle host.
+The OpenFHE runs were measured serially on an idle 8-core Ryzen 7800X3D (OMP default threads), and the GPU runs (`--backend gpu`, HEonGPU) were measured on an RTX 4090.
 
-### Measured OpenFHE TinyStories-1M (5 tokens: 4-token prefill + 4 warm decode; noisy concurrent host)
+### Measured OpenFHE TinyStories-1M (5 tokens: 4-token prompt, 1 prefill + 4 warm decode)
 
-| Policy | Enc layers | Calls | Round trips | Rotations | Plain mults | Encrypts | Decrypts | Prefill (s) | Warm (s) | Server (s) | Encrypt (s) | Decrypt (s) | Client-other (s) | Client MFLOPs | Client linear weights | Greedy match |
+| Policy | Enc layers | Calls | Round trips | Rotations | Plain mults | Encrypts | Decrypts | Prefill (s) | Warm (s) | Server (s) | Encrypt (s) | Decrypt (s) | Client-other (s) | Client MFLOPs | Client linear weights (%) | Greedy match |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `all` | 49 | 49 | 49 | 479 | 512 | 49 | 71 | 48.538 | 12.239 | 10.932 | 0.504 | 0.772 | 0.031 | 0.000 | 0.0% | 5/5 |
-| `attention` | 32 | 32 | 32 | 192 | 32 | 32 | 32 | 20.230 | 4.909 | 4.155 | 0.361 | 0.365 | 0.028 | 6.960 | 96.4% | 5/5 |
-| `mlp` | 16 | 16 | 16 | 224 | 32 | 16 | 32 | 10.142 | 1.174 | 0.900 | 0.097 | 0.171 | 0.006 | 6.696 | 92.7% | 5/5 |
-| `lm_head` | 1 | 1 | 1 | 63 | 448 | 1 | 7 | 6.669 | 1.041 | 0.998 | 0.005 | 0.036 | 0.002 | 0.790 | 11.0% | 5/5 |
-| `no_lm_head` | 48 | 48 | 48 | 416 | 64 | 48 | 64 | 22.719 | 9.185 | 8.073 | 0.436 | 0.657 | 0.020 | 6.433 | 89.0% | 5/5 |
-| `all+fuse_qkv` | 49 | 49 | 33 | 479 | 512 | 33 | 71 | 39.808 | 8.207 | 7.326 | 0.267 | 0.597 | 0.017 | 0.000 | 0.0% | 5/5 |
+| `all` | 49 | 49 | 49 | 479 | 512 | 49 | 71 | 8.673 | 2.170 | 1.689 | 0.237 | 0.239 | 0.005 | 0.000 | 0.0% | 5/5 |
+| `attention` | 32 | 32 | 32 | 192 | 32 | 32 | 32 | 2.953 | 0.742 | 0.474 | 0.156 | 0.108 | 0.004 | 6.960 | 96.4% | 5/5 |
+| `mlp` | 16 | 16 | 16 | 224 | 32 | 16 | 32 | 2.944 | 0.737 | 0.549 | 0.077 | 0.108 | 0.003 | 6.696 | 92.7% | 5/5 |
+| `lm_head` | 1 | 1 | 1 | 63 | 448 | 1 | 7 | 2.758 | 0.688 | 0.657 | 0.005 | 0.024 | 0.002 | 0.790 | 11.0% | 5/5 |
+| `no_lm_head` | 48 | 48 | 48 | 416 | 64 | 48 | 64 | 5.845 | 1.467 | 1.013 | 0.233 | 0.216 | 0.005 | 6.433 | 89.0% | 5/5 |
+| `all+fuse_qkv` | 49 | 49 | 33 | 479 | 512 | 33 | 71 | 8.393 | 2.088 | 1.682 | 0.160 | 0.242 | 0.005 | 0.000 | 0.0% | 5/5 |
+| `no_lm_head+fuse_qkv` | 48 | 48 | 32 | 416 | 64 | 32 | 64 | 5.581 | 1.398 | 1.023 | 0.155 | 0.215 | 0.005 | 6.433 | 89.0% | 5/5 |
 
-Plaintext reference on the same run: prefill 0.0135 s, warm 0.0024 s/token, continuation `", there was a little"`. All 10 presets on `mock` (1M and 3M, including `none`, `first:2`, `last:2`, `attention+fuse_qkv`) also matched **5/5** greedy token IDs.
+Plaintext reference on the same run: prefill 0.0045 s, warm 0.0013 s/token, continuation `", there was a little"`. All 10 presets on `mock` (1M and 3M, including `none`, `first:2`, `last:2`, `attention+fuse_qkv`) also matched **5/5** greedy token IDs.
+
+### GPU backend (HEonGPU)
+
+The `--backend gpu` (HEonGPU) runs generated 10 tokens (4-token prompt, 1 prefill + 9 warm cached decode) on an RTX 4090 under the same CKKS parameters as OpenFHE ($N = 2^{14}$, 8,192 slots, depth 2, 40-bit scale; see [gpu.md](gpu.md)). Plaintext reference: prefill 0.0041 s, warm 0.0013 s/token on 1M; prefill 0.0057 s, warm 0.0018 s/token on 3M.
+
+#### Per-warm-token compute (1M and 3M)
+
+| Model | Policy | Round trips | Rotations | Warm (s) | Server (s) | Greedy match |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1M | `all` | 49 | 479 | 0.037 | 0.020 | 10/10 |
+| 1M | `none` | 0 | 0 | 0.001 | 0.000 | 10/10 |
+| 1M | `attention` | 32 | 192 | 0.017 | 0.007 | 10/10 |
+| 1M | `mlp` | 16 | 224 | 0.016 | 0.008 | 10/10 |
+| 1M | `lm_head` | 1 | 63 | 0.007 | 0.005 | 10/10 |
+| 1M | `no_lm_head` | 48 | 416 | 0.032 | 0.015 | 10/10 |
+| 1M | `first:2` | 12 | 104 | 0.009 | 0.004 | 10/10 |
+| 1M | `last:2` | 12 | 104 | 0.009 | 0.004 | 10/10 |
+| 1M | `all+fuse_qkv` | 33 | 479 | 0.034 | 0.019 | 10/10 |
+| 1M | `attention+fuse_qkv` | 16 | 192 | 0.015 | 0.007 | 10/10 |
+| 1M | `no_lm_head+fuse_qkv` | 32 | 416 | 0.029 | 0.015 | 10/10 |
+| 3M | `all` | 49 | 1,599 | 0.096 | 0.060 | 10/10 |
+| 3M | `none` | 0 | 0 | 0.002 | 0.000 | 10/10 |
+| 3M | `attention` | 32 | 448 | 0.031 | 0.015 | 10/10 |
+| 3M | `mlp` | 16 | 1,024 | 0.058 | 0.036 | 10/10 |
+| 3M | `lm_head` | 1 | 127 | 0.011 | 0.009 | 10/10 |
+| 3M | `no_lm_head` | 48 | 1,472 | 0.086 | 0.052 | 10/10 |
+| 3M | `first:2` | 12 | 368 | 0.023 | 0.013 | 10/10 |
+| 3M | `last:2` | 12 | 368 | 0.023 | 0.013 | 10/10 |
+| 3M | `all+fuse_qkv` | 33 | 1,599 | 0.093 | 0.060 | 10/10 |
+| 3M | `attention+fuse_qkv` | 16 | 448 | 0.028 | 0.015 | 10/10 |
+| 3M | `no_lm_head+fuse_qkv` | 32 | 1,472 | 0.084 | 0.051 | 10/10 |
+
+#### Network-modeled latency (1M and 3M)
+
+Traffic bytes are estimated from the measured OpenFHE CKKS serialized ciphertext sizes (`1,049,681 B` up / `787,743 B` down per ciphertext) using the Section 5 profiles (localhost: 0 ms RTT, $\infty$; LAN: 0.5 ms RTT, 125 MB/s; WAN: 30 ms RTT, 12.5 MB/s).
+
+| Model | Policy | Round trips | Up (MB) | Down (MB) | Total (MB) | Localhost (s) | LAN (s) | WAN (s) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1M | `all` | 49 | 51.43 | 55.93 | 107.36 | 0.037 | 0.921 | 10.096 |
+| 1M | `none` | 0 | 0.00 | 0.00 | 0.00 | 0.001 | 0.001 | 0.001 |
+| 1M | `attention` | 32 | 33.59 | 25.21 | 58.80 | 0.017 | 0.504 | 5.681 |
+| 1M | `mlp` | 16 | 16.79 | 25.21 | 42.00 | 0.016 | 0.360 | 3.857 |
+| 1M | `lm_head` | 1 | 1.05 | 5.51 | 6.56 | 0.007 | 0.060 | 0.562 |
+| 1M | `no_lm_head` | 48 | 50.38 | 50.42 | 100.80 | 0.032 | 0.862 | 9.536 |
+| 1M | `first:2` | 12 | 12.60 | 12.60 | 25.20 | 0.009 | 0.217 | 2.385 |
+| 1M | `last:2` | 12 | 12.60 | 12.60 | 25.20 | 0.009 | 0.217 | 2.385 |
+| 1M | `all+fuse_qkv` | 33 | 34.64 | 55.93 | 90.57 | 0.034 | 0.775 | 8.270 |
+| 1M | `attention+fuse_qkv` | 16 | 16.79 | 25.21 | 42.00 | 0.015 | 0.359 | 3.855 |
+| 1M | `no_lm_head+fuse_qkv` | 32 | 33.59 | 50.42 | 84.01 | 0.029 | 0.717 | 7.710 |
+| 3M | `all` | 49 | 51.43 | 156.76 | 208.20 | 0.096 | 1.786 | 18.221 |
+| 3M | `none` | 0 | 0.00 | 0.00 | 0.00 | 0.002 | 0.002 | 0.002 |
+| 3M | `attention` | 32 | 33.59 | 50.42 | 84.01 | 0.031 | 0.719 | 7.712 |
+| 3M | `mlp` | 16 | 16.79 | 100.83 | 117.63 | 0.058 | 1.007 | 9.948 |
+| 3M | `lm_head` | 1 | 1.05 | 5.51 | 6.56 | 0.011 | 0.064 | 0.566 |
+| 3M | `no_lm_head` | 48 | 50.38 | 151.25 | 201.63 | 0.086 | 1.723 | 17.657 |
+| 3M | `first:2` | 12 | 12.60 | 37.81 | 50.41 | 0.023 | 0.432 | 4.416 |
+| 3M | `last:2` | 12 | 12.60 | 37.81 | 50.41 | 0.023 | 0.432 | 4.416 |
+| 3M | `all+fuse_qkv` | 33 | 34.64 | 156.76 | 191.40 | 0.093 | 1.641 | 16.395 |
+| 3M | `attention+fuse_qkv` | 16 | 16.79 | 50.42 | 67.21 | 0.028 | 0.574 | 5.885 |
+| 3M | `no_lm_head+fuse_qkv` | 32 | 33.59 | 151.25 | 184.84 | 0.084 | 1.578 | 15.831 |
+
+On the GPU, compute per warm token drops to tens of milliseconds (`0.037 s` for 1M `all` vs. `2.170 s` on CPU; `0.096 s` for 3M `all`), so modeled LAN and WAN latency is overwhelmingly dominated by ciphertext traffic (~0.79–1.05 MB per ciphertext: `1,049,681 B` up, `787,743 B` down) and round trips. For `all`, network time is **82.3%** of WAN latency on OpenFHE 1M CPU (`10.059 s` of `12.229 s`, and **28.9%** of LAN `3.053 s`), whereas on GPU network accounts for **99.6%** of WAN latency on 1M (`10.059 s` of `10.096 s`; **95.9%** of LAN `0.921 s`, `0.883 s` network) and **99.5%** of WAN latency on 3M (`18.125 s` of `18.221 s`; **94.6%** of LAN `1.786 s`, `1.690 s` network). Consequently, split selection and QKV fusion matter more on GPU than on CPU: `all+fuse_qkv` cuts LAN latency by **1.19x** on 1M GPU (`0.921 -> 0.775 s`) vs. **1.08x** on 1M CPU (`3.053 -> 2.829 s`), and `no_lm_head` saves relatively little on GPU WAN (`10.096 -> 9.536 s` on 1M, **1.06x**) because `lm_head` adds only 1 round trip and 6.56 MB, whereas reducing block traffic via `no_lm_head+fuse_qkv` (`7.710 s`, **1.31x**), `attention+fuse_qkv` (`3.855 s`, **2.62x** on 1M; `5.885 s`, **3.10x** on 3M), or `last:2` (`2.385 s`, **4.23x** on 1M; `4.416 s`, **4.13x** on 3M) yields the main end-to-end gains. Further speeding up networked GPU inference requires reducing wire traffic directly—such as fewer output chunks, modulus-switching outputs to the lowest level before download, or ciphertext compression / seeded public-key encryption for uploads—which remain future work (**not measured**).
 
 ## 5. Traffic and Network-Modeled Latency
 
@@ -112,20 +177,21 @@ Modeled per-token latency:
 $$\text{latency} = t_{\text{compute}} + \text{round\_trips} \cdot \text{RTT} + \frac{\text{bytes}_{\text{up}} + \text{bytes}_{\text{down}}}{\text{bandwidth}}$$
 Profiles: **Localhost** (0 ms RTT, $\infty$), **LAN** (0.5 ms RTT, 1 Gbit/s = 125 MB/s), **WAN** (30 ms RTT, 100 Mbit/s = 12.5 MB/s).
 
-### Measured OpenFHE 1M (noisy compute + directly measured `openfhe.Serialize` bytes)
+### Measured OpenFHE 1M (idle host + directly measured `openfhe.Serialize` bytes)
 
 | Policy | Round trips | Up (MB) | Down (MB) | Total (MB) | Network LAN (s) | Network WAN (s) | Localhost (s) [measured] | LAN (s) [measured] | WAN (s) [measured] |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `all` | 49 | 51.43 | 55.93 | 107.36 | 0.883 | 10.059 | 12.239 | 13.122 | 22.298 |
-| `attention` | 32 | 33.59 | 25.21 | 58.80 | 0.486 | 5.664 | 4.909 | 5.396 | 10.573 |
-| `mlp` | 16 | 16.79 | 25.21 | 42.00 | 0.344 | 3.840 | 1.174 | 1.518 | 5.014 |
-| `lm_head` | 1 | 1.05 | 5.51 | 6.56 | 0.053 | 0.555 | 1.041 | 1.094 | 1.596 |
-| `no_lm_head` | 48 | 50.38 | 50.42 | 100.80 | 0.830 | 9.504 | 9.185 | 10.016 | 18.689 |
-| `all+fuse_qkv` | 33 | 34.64 | 55.93 | 90.57 | 0.741 | 8.235 | 8.207 | 8.948 | 16.442 |
+| `all` | 49 | 51.43 | 55.93 | 107.36 | 0.883 | 10.059 | 2.170 | 3.053 | 12.229 |
+| `attention` | 32 | 33.59 | 25.21 | 58.80 | 0.486 | 5.664 | 0.742 | 1.228 | 6.405 |
+| `mlp` | 16 | 16.79 | 25.21 | 42.00 | 0.344 | 3.840 | 0.737 | 1.081 | 4.577 |
+| `lm_head` | 1 | 1.05 | 5.51 | 6.56 | 0.053 | 0.555 | 0.688 | 0.741 | 1.243 |
+| `no_lm_head` | 48 | 50.38 | 50.42 | 100.80 | 0.830 | 9.504 | 1.467 | 2.297 | 10.971 |
+| `all+fuse_qkv` | 33 | 34.64 | 55.93 | 90.57 | 0.741 | 8.235 | 2.088 | 2.829 | 10.323 |
+| `no_lm_head+fuse_qkv` | 32 | 33.59 | 50.42 | 84.01 | 0.688 | 7.680 | 1.398 | 2.086 | 9.078 |
 
-### Contention-free estimates (Phase 0 unloaded OpenFHE cost model + measured ciphertext bytes)
+### Phase 0 OpenFHE Cost Model Estimates (1M and 3M + measured ciphertext bytes)
 
-To remove host contention noise and compare 1M vs 3M fairly, the table below uses the unloaded Phase 0 calibration from `RESULTS.md` (`ROT_MS = 2.1373 ms`, `MULT_MS = 1.1188 ms`, plus Phase 3 unloaded averages of ~4.93 ms/encrypt and ~3.47 ms/decrypt, and 2 ms client-other; **explicitly estimated**, not freshly measured under idle CPU):
+To cover policies not run in the OpenFHE 1M benchmark and compare 1M vs. 3M under OpenFHE, the table below uses the Phase 0 unloaded calibration from `RESULTS.md` (`ROT_MS = 2.1373 ms`, `MULT_MS = 1.1188 ms`, plus Phase 3 unloaded averages of ~4.93 ms/encrypt and ~3.47 ms/decrypt, and 2 ms client-other; **modeled estimates**). Its 1M `all` warm compute estimate (`2.086 s`) agrees within 4.0% (`+0.084 s`) with the idle-host OpenFHE 1M `all` measurement (`2.170 s`).
 
 | Model | Policy | Round trips | Total (MB) | Est. Compute (s) | Est. LAN (s) | Est. WAN (s) | Speedup vs `all` (Localhost / WAN) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -148,18 +214,18 @@ To remove host contention noise and compare 1M vs 3M fairly, the table below use
 | 3M | `lm_head` | 1 | 6.56 | 1.305 | 1.358 | 1.860 | 4.27x / 12.74x |
 | 3M | `first:2` / `last:2` | 12 | 50.41 | 1.068 | 1.477 | 5.460 | 5.21x / 4.34x |
 
-**Key takeaway on network bottlenecks:** On WAN (100 Mbit/s, 30 ms RTT), **network transfer dominates CKKS CPU compute by 3x–5x** (10.06 s network vs ~2.09 s compute on 1M; 18.13 s network vs ~5.57 s compute on 3M), and bandwidth accounts for 85–92% of the WAN overhead while RTT accounts for 8–15%. Even on a 1 Gbit/s LAN, traffic adds 0.88 s (1M) to 1.69 s (3M) per token. Moving FHE compute to a faster backend (e.g. GPU) will hit a hard **network ceiling** unless traffic and round trips are reduced (QKV fusion, selective splits, ciphertext compression / modulus switching before download).
+**Key takeaway on network bottlenecks:** On WAN (100 Mbit/s, 30 ms RTT), **network transfer dominates CKKS CPU compute by 3x–5x** (10.059 s network vs. 2.170 s measured compute on 1M; 18.126 s network vs. ~5.568 s Phase 0 est. compute on 3M), and bandwidth accounts for 85–92% of the WAN overhead while RTT accounts for 8–15%. Even on a 1 Gbit/s LAN, traffic adds 0.883 s (1M) to 1.690 s (3M) per token. As the HEonGPU runs show, accelerating FHE compute on GPU hits this **network ceiling** directly unless traffic and round trips are reduced (QKV fusion, selective splits, and—as unmeasured future work—ciphertext compression / modulus switching before download).
 
 ## 6. Privacy vs. Speed Recommendations
 
 Keeping a linear layer on the client requires giving the client that layer's weights (and adds negligible client CPU work: at most 7.22 MFLOPs/token on 1M or 16.02 MFLOPs/token on 3M, <2 ms on CPU). Conversely, the server never sees plaintext activations in any policy because every server-bound vector is encrypted under CKKS.
 
-| Threat model / goal | Recommended split | Why | Expected impact (unloaded est.) |
+| Threat model / goal | Recommended split | Why | Expected impact (measured; Phase 0 est. where noted) |
 | --- | --- | --- | --- |
-| **Input privacy only** (client may hold weights; server must not see prompt/tokens) | `none` | If the client already has the weights, running locally gives full input privacy at ~2 ms/token with zero FHE cost. FHE only makes sense when the **server holds proprietary weights** (or client lacks compute/storage for a much larger model). | ~1000x faster than `all` |
-| **Input privacy + protect all non-embedding weights (TinyStories / weight-tied LMs)** | `no_lm_head+fuse_qkv` | In TinyStories, `lm_head` is weight-tied to `wte`, which the client already holds. Moving `lm_head` to the client exposes zero new weights while saving 28–40% of server compute and 240–480 MiB of encoded plaintexts; QKV fusion cuts round trips by 33% and uplink by 33% with zero privacy loss. | **1.55x faster** on 1M localhost (**1.35x** WAN); **1.33x** on 3M localhost (**1.19x** WAN) |
-| **Input privacy + protect untied `lm_head` too** | `all+fuse_qkv` | Strictly dominates `all`: identical weight and input privacy, identical greedy output, 16 fewer round trips and 16.79 MB less upload per token. Always enable `--fuse-qkv`. | **1.04x** localhost, **1.19x** WAN on 1M; **1.09x** WAN on 3M |
-| **Partial weight protection / bandwidth-constrained WAN (protect proprietary MLP knowledge or adapter layers)** | `mlp` or `last:2` | Keeps traffic at 25–42 MB (1M) or 50–118 MB (3M) with 12–16 round trips instead of 49. Note: exposing remaining layers' weights to the client means this is a **partial-secrecy** trade-off (e.g., public base model + private fine-tuned last blocks or MLP weights). | **2.7x–4.4x** faster on WAN |
+| **Input privacy only** (client may hold weights; server must not see prompt/tokens) | `none` | If the client already has the weights, running locally gives full input privacy at ~1–2 ms/token with zero FHE cost. FHE only makes sense when the **server holds proprietary weights** (or client lacks compute/storage for a much larger model). | OpenFHE 1M: ~1000x faster than `all` (Phase 0 est.; plaintext ref 0.0013 s vs. 2.170 s). GPU: **37x** (1M: 0.037 -> 0.001 s) and **48x** (3M: 0.096 -> 0.002 s) localhost; >9,000x WAN |
+| **Input privacy + protect all non-embedding weights (TinyStories / weight-tied LMs)** | `no_lm_head+fuse_qkv` | In TinyStories, `lm_head` is weight-tied to `wte`, which the client already holds. Moving `lm_head` to the client exposes zero new weights while saving 28–40% of server compute and 240–480 MiB of encoded plaintexts; QKV fusion cuts round trips by 33% and uplink by 33% with zero privacy loss. | OpenFHE 1M: **1.55x** localhost (2.170 -> 1.398 s), **1.35x** WAN (12.229 -> 9.078 s). OpenFHE 3M (Phase 0 est.): **1.33x** localhost, **1.19x** WAN. GPU 1M: **1.28x** localhost (0.037 -> 0.029 s), **1.31x** WAN (10.096 -> 7.710 s). GPU 3M: **1.14x** localhost (0.096 -> 0.084 s), **1.15x** WAN (18.221 -> 15.831 s) |
+| **Input privacy + protect untied `lm_head` too** | `all+fuse_qkv` | Strictly dominates `all`: identical weight and input privacy, identical greedy output, 16 fewer round trips and 16.79 MB less upload per token. Always enable `--fuse-qkv`. | OpenFHE 1M: **1.04x** localhost (2.170 -> 2.088 s), **1.18x** WAN (12.229 -> 10.323 s). OpenFHE 3M (Phase 0 est.): **1.09x** WAN. GPU 1M: **1.09x** localhost (0.037 -> 0.034 s), **1.19x** LAN, **1.22x** WAN (10.096 -> 8.270 s). GPU 3M: **1.03x** localhost (0.096 -> 0.093 s), **1.09x** LAN, **1.11x** WAN (18.221 -> 16.395 s) |
+| **Partial weight protection / bandwidth-constrained WAN (protect proprietary MLP knowledge or adapter layers)** | `mlp` or `last:2` | Keeps traffic at 25.20–42.00 MB (1M) or 50.41–117.63 MB (3M) with 12–16 round trips instead of 49. Note: exposing remaining layers' weights to the client means this is a **partial-secrecy** trade-off (e.g., public base model + private fine-tuned last blocks or MLP weights). | OpenFHE 1M: **2.67x** WAN (`mlp`: 12.229 -> 4.577 s); `last:2` **4.44x** WAN (Phase 0 est.). OpenFHE 3M (Phase 0 est.): **1.86x** (`mlp`) to **4.34x** (`last:2`) WAN. GPU 1M: **2.62x** (`mlp`: 10.096 -> 3.857 s) to **4.23x** (`last:2`: 10.096 -> 2.385 s) WAN. GPU 3M: **1.83x** (`mlp`: 18.221 -> 9.948 s) to **4.13x** (`last:2`: 18.221 -> 4.416 s) WAN |
 
 > **Important caveat on weight privacy in client-aided FHE:** Even under `all`, the current protocol does not provide cryptographic weight privacy against a malicious client: the client sees every intermediate layer's decrypted output (and Method A's unused slots contain partial sums of weight rows), which allows model extraction via repeated queries unless output masking / additive secret sharing is added.
 
