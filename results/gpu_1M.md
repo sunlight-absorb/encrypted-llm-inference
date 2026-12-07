@@ -18,21 +18,21 @@ Parameters. OpenFHE and HEonGPU both use N=2^14, 8192 slots, depth 2, 60-bit fir
 
 | Operation | openfhe | gpu | gpu-eager | gpu-desilo | desilo-port |
 |---|---:|---:|---:|---:|---:|
-| encode | 1.2454 | 0.0389 | 0.0391 | 0.4076 | 0.4141 |
-| encrypt | 4.8198 | 0.1427 | 0.1429 | 0.5585 | 0.5718 |
-| decrypt | 4.2494 | 0.0457 | 0.0459 | 1.4317 | 0.9854 |
-| mul_plain | 1.0892 | 0.0058 | 0.0249 | 0.0550 | 0.0941 |
-| add | 0.0557 | 0.0055 | 0.0055 | 0.0121 | 0.0158 |
-| rotate | 2.6821 | 0.0502 | 0.0501 | 0.1555 | 0.1850 |
+| encode | 1.3416 | 0.0390 | 0.0391 | 0.4083 | 0.4142 |
+| encrypt | 4.8251 | 0.1427 | 0.1427 | 0.5593 | 0.5715 |
+| decrypt | 4.1763 | 0.0457 | 0.0463 | 1.4354 | 0.9785 |
+| mul_plain | 1.1027 | 0.0058 | 0.0251 | 0.0545 | 0.0938 |
+| add | 0.0566 | 0.0055 | 0.0055 | 0.0119 | 0.0158 |
+| rotate | 2.6657 | 0.0501 | 0.0500 | 0.1548 | 0.1849 |
 
 Speedup of each GPU variant over `openfhe`:
 
 | Variant | encode | encrypt | decrypt | mul_plain | add | rotate |
 |---|---:|---:|---:|---:|---:|---:|
-| gpu | 32.0x | 33.8x | 92.9x | 189.1x | 10.1x | 53.5x |
-| gpu-eager | 31.9x | 33.7x | 92.6x | 43.7x | 10.1x | 53.5x |
-| gpu-desilo | 3.1x | 8.6x | 3.0x | 19.8x | 4.6x | 17.2x |
-| desilo-port | 3.0x | 8.4x | 4.3x | 11.6x | 3.5x | 14.5x |
+| gpu | 34.4x | 33.8x | 91.3x | 190.1x | 10.2x | 53.2x |
+| gpu-eager | 34.3x | 33.8x | 90.2x | 43.9x | 10.2x | 53.3x |
+| gpu-desilo | 3.3x | 8.6x | 2.9x | 20.2x | 4.8x | 17.2x |
+| desilo-port | 3.2x | 8.4x | 4.3x | 11.8x | 3.6x | 14.4x |
 
 ## One linear layer including client encrypt and decrypt (median s)
 
@@ -40,19 +40,19 @@ Tall method A uses one warmup and one sample. `memory cap` means the packer refu
 
 | Layer, method | openfhe | gpu | gpu-eager | gpu-desilo | desilo-port |
 |---|---:|---:|---:|---:|---:|
-| 64x64 A | 0.0267 | 0.0005 | 0.0005 | 0.0029 | 0.0028 |
-| 64x64 B | 0.2587 | 0.0032 | 0.0043 | 0.0144 | 0.0191 |
-| 64x256 A | 0.0574 | 0.0010 | 0.0010 | 0.0076 | 0.0073 |
-| 64x256 B | 1.0461 | 0.0125 | 0.0169 | 0.0529 | 0.0693 |
-| 256x64 A | 0.0467 | 0.0008 | 0.0008 | 0.0052 | 0.0050 |
-| 256x64 B | 0.2547 | 0.0032 | 0.0043 | 0.0144 | 0.0190 |
-| 50257x64 A | 8.1568 | 0.1253 | 0.1254 | 0.9205 | 0.8834 |
-| 50257x64 B | 0.7318 | 0.0052 | 0.0126 | 0.0420 | 0.0610 |
+| 64x64 A | 0.0258 | 0.0005 | 0.0005 | 0.0029 | 0.0028 |
+| 64x64 B | 0.2574 | 0.0032 | 0.0043 | 0.0143 | 0.0186 |
+| 64x256 A | 0.0574 | 0.0010 | 0.0010 | 0.0075 | 0.0073 |
+| 64x256 B | 1.0173 | 0.0125 | 0.0169 | 0.0528 | 0.0692 |
+| 256x64 A | 0.0459 | 0.0008 | 0.0008 | 0.0052 | 0.0051 |
+| 256x64 B | 0.2571 | 0.0032 | 0.0043 | 0.0144 | 0.0185 |
+| 50257x64 A | 8.0742 | 0.1253 | 0.1255 | 0.9193 | 0.8827 |
+| 50257x64 B | 0.7322 | 0.0053 | 0.0126 | 0.0419 | 0.0614 |
 
-- `gpu` over `openfhe`: median 71.8x, range 54.9x to 140.4x.
-- `gpu-eager` over `openfhe`: median 59.3x, range 55.7x to 65.1x.
-- `gpu-desilo` over `openfhe`: median 13.2x, range 7.6x to 19.8x.
-- `desilo-port` over `openfhe`: median 10.8x, range 7.8x to 15.1x.
+- `gpu` over `openfhe`: median 71.8x, range 53.8x to 138.6x.
+- `gpu-eager` over `openfhe`: median 59.4x, range 54.2x to 64.3x.
+- `gpu-desilo` over `openfhe`: median 13.2x, range 7.6x to 19.3x.
+- `desilo-port` over `openfhe`: median 10.6x, range 7.8x to 14.7x.
 
 ## Greedy generation
 
@@ -60,30 +60,30 @@ Tokens counts the prefill token plus the cached decode tokens. The CPU generated
 
 | Variant | Tokens | Load | Prefill s | Warm s/token | Warm, synced s/token | Server s/token | Encrypt s/token | Decrypt s/token | Tokens/s | Greedy = plaintext | Weight encode s | Keygen s | GPU MiB after load |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| openfhe | 8 | 0.6 | 9.743 | 2.4362 | 2.4362 | 1.8973 | 0.2447 | 0.2892 | 0.41 | yes | 0.93 | 0.04 | n/a |
-| gpu | 8 | 1.4 | 0.149 | 0.0370 | 0.0384 | 0.0242 | 0.0074 | 0.0035 | 27.04 | yes | 0.05 | 0.23 | 1646 |
-| gpu-eager | 8 | 1.3 | 0.182 | 0.0443 | 0.0454 | 0.0314 | 0.0074 | 0.0034 | 22.57 | yes | 0.06 | 0.18 | 1646 |
-| gpu-desilo | 8 | 1.3 | 1.059 | 0.2669 | 0.2685 | 0.1116 | 0.0292 | 0.1237 | 3.75 | yes | 0.17 | 0.16 | 556 |
-| desilo-port | 8 | 1.2 | 1.115 | 0.2803 | 0.2821 | 0.1261 | 0.0298 | 0.1222 | 3.57 | yes | 0.20 | 0.18 | 940 |
+| openfhe | 4 | 2.3 | 9.708 | 2.4106 | 2.4106 | 1.8780 | 0.2430 | 0.2846 | 0.41 | yes | 0.91 | 0.04 | n/a |
+| gpu | 8 | 1.7 | 0.153 | 0.0380 | 0.0385 | 0.0242 | 0.0074 | 0.0035 | 26.29 | yes | 0.06 | 0.22 | 1646 |
+| gpu-eager | 8 | 1.7 | 0.179 | 0.0444 | 0.0455 | 0.0314 | 0.0074 | 0.0035 | 22.53 | yes | 0.06 | 0.19 | 1646 |
+| gpu-desilo | 8 | 1.5 | 1.060 | 0.2667 | 0.2683 | 0.1115 | 0.0292 | 0.1237 | 3.75 | yes | 0.17 | 0.16 | 556 |
+| desilo-port | 8 | 1.4 | 1.113 | 0.2804 | 0.2822 | 0.1261 | 0.0298 | 0.1223 | 3.57 | yes | 0.19 | 0.19 | 940 |
 
 Continuation: `, there was a little girl named Lily`. Prefill and warm come from a free-running pass. The synced pass calls `synchronize` after every encrypt and server call. Its Server, Encrypt, and Decrypt means (over cached tokens) attribute time to each party but remove CPU and GPU overlap. The model also spends a little time in plaintext layers. GPU MiB is the growth of device-wide `nvidia-smi` memory after the keys, all weights, and the model loaded; it includes the CUDA context.
 
-- `gpu` over `openfhe`: prefill 65.4x, warm token 65.9x, server 78.4x, encrypt 33.0x, decrypt 82.5x.
-- `gpu-eager` over `openfhe`: prefill 53.4x, warm token 55.0x, server 60.5x, encrypt 33.2x, decrypt 83.9x.
-- `gpu-desilo` over `openfhe`: prefill 9.2x, warm token 9.1x, server 17.0x, encrypt 8.4x, decrypt 2.3x.
-- `desilo-port` over `openfhe`: prefill 8.7x, warm token 8.7x, server 15.0x, encrypt 8.2x, decrypt 2.4x.
+- `gpu` over `openfhe`: prefill 63.3x, warm token 63.4x, server 77.5x, encrypt 32.8x, decrypt 81.3x.
+- `gpu-eager` over `openfhe`: prefill 54.3x, warm token 54.3x, server 59.8x, encrypt 32.9x, decrypt 82.1x.
+- `gpu-desilo` over `openfhe`: prefill 9.2x, warm token 9.0x, server 16.8x, encrypt 8.3x, decrypt 2.3x.
+- `desilo-port` over `openfhe`: prefill 8.7x, warm token 8.6x, server 14.9x, encrypt 8.1x, decrypt 2.3x.
 
 ## HEonGPU single-operation experiments (median ms, bytes where named)
 
 | Measurement | Value |
 |---|---:|
-| rotate x6 sequential | 0.2471 |
-| rotate_hoisted x6 | 0.1588 |
+| rotate x6 sequential | 0.2469 |
+| rotate_hoisted x6 | 0.1589 |
 | mul_plain, no rescale | 0.0056 |
-| mul_plain, then rescale | 0.0249 |
-| rescale alone | 0.0243 |
-| encode every call, then mul_plain | 0.0383 |
-| rotate a rescaled ciphertext | 0.0456 |
+| mul_plain, then rescale | 0.0248 |
+| rescale alone | 0.0242 |
+| encode every call, then mul_plain | 0.0381 |
+| rotate a rescaled ciphertext | 0.0454 |
 | decrypt and decode on the GPU | 0.0456 |
 | serialized ciphertext bytes | 786,483 |
 | serialized plaintext bytes | 393,257 |
@@ -92,17 +92,17 @@ Continuation: `, there was a little girl named Lily`. Prefill and warm come from
 
 | Measurement | compact level 1 | compact level 2 |
 |---|---:|---:|
-| rotate x6 sequential | 0.8940 | 1.0596 |
-| rotate_many x6 (hoisted) | 0.5170 | 0.6198 |
-| mul_plain, cached full plaintext | 0.0571 | 0.0949 |
-| mul_plain, cached light plaintext | 0.0564 | 0.0820 |
-| mul_plain, raw array (encode every call) | 0.4003 | 0.4250 |
-| mul_plain x7, one call on 7 stacked units | 0.7617 | 0.6003 |
-| mul_plain x7, seven calls | 0.3459 | 0.6028 |
-| decrypt_to_plaintext on the GPU | 0.0319 | 0.0413 |
-| decode of the plaintext (CPU) | 1.6445 | 1.6260 |
-| decode x7, seven calls | 11.5097 | 11.3634 |
-| decode x7, seven threads | 11.6969 | 11.5304 |
+| rotate x6 sequential | 0.8922 | 1.0605 |
+| rotate_many x6 (hoisted) | 0.5163 | 0.6193 |
+| mul_plain, cached full plaintext | 0.0567 | 0.0945 |
+| mul_plain, cached light plaintext | 0.0559 | 0.0817 |
+| mul_plain, raw array (encode every call) | 0.4004 | 0.4250 |
+| mul_plain x7, one call on 7 stacked units | 0.7587 | 0.5991 |
+| mul_plain x7, seven calls | 0.3458 | 0.6001 |
+| decrypt_to_plaintext on the GPU | 0.0317 | 0.0415 |
+| decode of the plaintext (CPU) | 1.6437 | 1.6302 |
+| decode x7, seven calls | 11.5013 | 11.3658 |
+| decode x7, seven threads | 11.6661 | 11.5198 |
 | full plaintext bytes | 655,904 | 786,976 |
 | light plaintext bytes | 66,064 | 66,064 |
 | ciphertext bytes | 1,311,472 | 1,573,616 |
