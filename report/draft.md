@@ -44,7 +44,7 @@ Every number has one of these tags, or names its source file directly.
 
 **Security in one paragraph.** On a standard inference server, the operator can read the prompt, every activation, the KV cache, the logits and the generated text. In this system, the server receives only fresh CKKS ciphertexts (RLWE-based, `HEStd_128_classic`, ring dimension 2^14). It never holds the secret key and never sees a token ID, an activation, a logit or the output text in plaintext. What the server still learns is metadata: the number of calls, which layer each call is for, the timing, and therefore the prompt length and the number of generated tokens. The threat model is a semi-honest (honest-but-curious) server. The design does **not** protect the model from the client, and it does not stop a malicious server from returning wrong results. Integrity checks exist only as proofs of concept.
 
-**Correctness.** CKKS is approximate, so the logits never match bit for bit. Every measured run still produced the same greedy token IDs as two independent plaintext implementations: Hugging Face float32 and a NumPy float64 GPT-Neo written from scratch. Every step was *certified*: the logit error was smaller than half of the top-1/top-2 gap, so the argmax cannot change. Maximum logit error against HF float32: 4.3e-5 (OpenFHE 3M), up to 2.1e-4 (HEonGPU 1M). [M] `RESULTS.md`, `results/verification_*.md`.
+**Correctness.** CKKS is approximate, so the logits never match bit for bit. Every measured run still produced the same greedy token IDs as two independent plaintext implementations: Hugging Face float32 and a NumPy float64 GPT-Neo written from scratch. Every step was *certified*: the logit error was smaller than half of the top-1/top-2 gap, so the argmax cannot change. Maximum logit error: 4.3e-5 against HF float32 (OpenFHE 3M, Gate 2), up to 2.0e-4 against HF and 2.1e-4 against NumPy (HEonGPU 1M). [M] `RESULTS.md`, `results/verification_*.md`.
 
 **Speed (warm, cached decode token, policy `all` unless stated).** [M]
 
@@ -358,7 +358,7 @@ From that, the server can infer:
 ### 4.10 Arithmetic is approximate
 
 - **Standard:** Deterministic float32/bf16 (up to kernel non-determinism).
-- **This system:** CKKS encodes values as scaled integers and adds noise at encryption and at every operation. The per-layer error is about 1e-8 (OpenFHE, 40-bit scale) [M]. End-to-end logits differ from HF float32 by 1.9e-5 to 2.1e-4 [M]. Outputs are never bitwise equal.
+- **This system:** CKKS encodes values as scaled integers and adds noise at encryption and at every operation. The per-layer error is about 1e-8 (OpenFHE, 40-bit scale) [M]. End-to-end logits differ from the two references by 1.9e-5 (OpenFHE 3M vs NumPy) to 2.1e-4 (HEonGPU 1M vs NumPy) [M]. Outputs are never bitwise equal.
 - **Where the error comes from (OpenFHE, 1M)** [M] `results/ckks_analysis.md` §3:
 
   | Pair | Max abs logit difference |
