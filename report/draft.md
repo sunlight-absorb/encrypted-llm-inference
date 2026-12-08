@@ -17,12 +17,13 @@ Every number has one of these tags, or names its source file directly.
 | **[M]** | Measured by a script in this repository. The source file is named, for example `results/gpu_3M.md`. |
 | **[D]** | Derived: arithmetic on measured numbers. The formula is shown or obvious. No new measurement. |
 | **[E]** | Estimate or model: the Phase 0 cost model, the network latency model, or an extrapolation. This is not a measurement. |
-| **[B]** | Background knowledge that does not come from this repository. **It needs a citation in the final report** before it is used. |
+| **[B]** | Background knowledge that does not come from this repository. Each [B] item now carries a `cite:` key. |
+| **`cite: KEY`** | A reference key in **Appendix E (References)**. Appendix E says for each reference whether it was checked online or written from memory. Some citations were also added to non-[B] text (libraries, models, methods). |
 
 ### 0.2 Hardware and software
 
 - CPU: AMD Ryzen 7 7800X3D, 8 physical cores, 16 logical CPUs. RAM: 30.49 GiB. GPU: NVIDIA GeForce RTX 4090 (24 GB). Source: `RESULTS.md`, Phase 0.
-- Python 3.12.12; OpenFHE 1.6.1.0.24.4 (PyPI wheel); torch 2.15.0+cpu (the CPU wheel, also on GPU runs); transformers 5.23.0; HEonGPU 0.1.0 (`heongpu`, CUDA 13.0 wheel); DESILO FHE 2.2.0 (`desilofhe-cu132`).
+- Python 3.12.12; OpenFHE 1.6.1.0.24.4 (PyPI wheel) [cite: OpenFHE22]; torch 2.15.0+cpu (the CPU wheel, also on GPU runs); transformers 5.23.0 [cite: HF20]; HEonGPU 0.1.0 (`heongpu`, CUDA 13.0 wheel) [cite: HEonGPU24]; DESILO FHE 2.2.0 (`desilofhe-cu132`) [cite: DESILO].
 - All runs use one machine. The client and the server are two Python objects in **one process**. There is no real network. All network numbers are modeled (§7.6).
 
 ### 0.3 Noise caveat for timings
@@ -40,7 +41,7 @@ Every number has one of these tags, or names its source file directly.
 
 ## 1. Executive summary
 
-**What the system does.** A small pretrained language model (TinyStories, GPT-Neo architecture) continues a story. The client holds the CKKS secret key. The server holds the model weights and the public evaluation keys. Each selected `nn.Linear` layer is replaced by a weightless `EncryptedLinear` module. For each position and each linear layer, the client encrypts the layer input. The server computes `W·x + b` on the ciphertext with plaintext weights, and returns ciphertexts. The client decrypts the result. Tokenization, embeddings, LayerNorm, attention (scores, softmax, mixing), GELU, residual adds, the KV cache and token selection stay on the client in plaintext.
+**What the system does.** A small pretrained language model (TinyStories [cite: TinyStories23], GPT-Neo architecture [cite: GPTNeo21]) continues a story. The client holds the CKKS secret key. The server holds the model weights and the public evaluation keys. Each selected `nn.Linear` layer is replaced by a weightless `EncryptedLinear` module. For each position and each linear layer, the client encrypts the layer input. The server computes `W·x + b` on the ciphertext with plaintext weights, and returns ciphertexts. The client decrypts the result. Tokenization, embeddings, LayerNorm, attention (scores, softmax, mixing), GELU, residual adds, the KV cache and token selection stay on the client in plaintext.
 
 **Security in one paragraph.** On a standard inference server, the operator can read the prompt, every activation, the KV cache, the logits and the generated text. In this system, the server receives only fresh CKKS ciphertexts (RLWE-based, `HEStd_128_classic`, ring dimension 2^14). It never holds the secret key and never sees a token ID, an activation, a logit or the output text in plaintext. What the server still learns is metadata: the number of calls, which layer each call is for, the timing, and therefore the prompt length and the number of generated tokens. The threat model is a semi-honest (honest-but-curious) server. The design does **not** protect the model from the client, and it does not stop a malicious server from returning wrong results. Integrity checks exist only as proofs of concept.
 
@@ -119,8 +120,8 @@ Defined in `fhe/context.py`. They are the same for OpenFHE and HEonGPU. DESILO u
 | Multiplicative depth | 2 | A linear layer uses 1 level; output compaction uses the second |
 | Scale | 2^40 (`SCALE_BITS = 40`) | |
 | First modulus | 60 bits | |
-| Security | `HEStd_128_classic` | 128-bit classical security per the HE standard tables [B for the standard] |
-| Scaling technique | `FLEXIBLEAUTOEXT` (OpenFHE default, read with `GetScalingTechnique()`) | A fresh ciphertext has 4 RNS limbs [M] |
+| Security | `HEStd_128_classic` | 128-bit classical security per the HE standard tables [B; cite: HES18, Guide24] |
+| Scaling technique | `FLEXIBLEAUTOEXT` (OpenFHE default, read with `GetScalingTechnique()`) [cite: KPP22] | A fresh ciphertext has 4 RNS limbs [M]. The extra limb is consistent with the EXT variant of the scaling technique [cite: KPP22] |
 | Rotation keys | Left shifts 1, 2, 4, …, 4,096 (13 keys); with compaction also −1, …, −4,096 (26 keys) | `rotation_shifts()` |
 | Relinearization key | **None** | No ct × ct products in the deployed path |
 | DESILO | N = 2^14, `max_level=3`, log2(q) = 430 (DESILO documentation), no scale control | Not an equal-parameter comparison |
@@ -148,7 +149,7 @@ Configs read from the Hugging Face cache. Parameter counts are [D] from the shap
 | 33M | 768 | 4 | 16 (48) | 3,072 | 25 | 28,329,984 | 38,597,376 | 1,572,864 | 41.3% |
 
 - `lm_head.weight` is the same tensor as `transformer.wte.weight`. This was verified with `data_ptr()` equality for 1M and 3M (`report/split.md`). For 8M and 33M the config does not untie them, so they are assumed tied.
-- **Observation for the report [D]:** in TinyStories, the client must hold the embedding table, and the embedding table is the *majority* of the parameters (89% for 1M, 59% for 33M). The secret that the encrypted design protects for the model owner is only the block-linear weights. For large modern LLMs the embedding share is much smaller [B], so this observation is specific to small-vocabulary-heavy models.
+- **Observation for the report [D]:** in TinyStories, the client must hold the embedding table, and the embedding table is the *majority* of the parameters (89% for 1M, 59% for 33M). The secret that the encrypted design protects for the model owner is only the block-linear weights. For large modern LLMs the embedding share is much smaller. Example: Llama-3-8B has `vocab_size` 128,256 and `hidden_size` 4,096, so its input embedding is about 525M of about 8.0B parameters (about 6.5%) [B/D; cite: Llama3, Llama3-cfg]. So this observation is specific to small-vocabulary-heavy models.
 
 ### 2.5 Per-layer packing selected by the cost model
 
@@ -201,11 +202,11 @@ The repository has three plaintext references. All three run the same checkpoint
 | HF `generate(do_sample=False)` | `verify/compare.py` | float32 | First leg of the three-way verification |
 | NumPy GPT-Neo | `verify/reference_gptneo.py::NumPyGPTNeo` | float64, written from scratch from the `state_dict` and `config.json`, **without** the HF modeling code, with no KV cache (it recomputes the full sequence at each step) | Second leg of the three-way verification. It cannot share a bug with the HF code or the KV cache. |
 
-The encrypted model is the **same** HF module tree with each `nn.Linear` swapped for an `EncryptedLinear`. The forward code of GPT-Neo is not changed. This was a plan decision ("swap modules, never rewrite the model"), because GPT-Neo has quirks, such as attention without 1/√d scaling, and a rewrite is where silent bugs hide.
+The encrypted model is the **same** HF [cite: HF20] module tree with each `nn.Linear` swapped for an `EncryptedLinear`. The forward code of GPT-Neo is not changed. This was a plan decision ("swap modules, never rewrite the model"), because GPT-Neo has quirks, such as attention without 1/√d scaling, and a rewrite is where silent bugs hide.
 
 ### 3.2 "Standard inference server" for this comparison
 
-By a standard server we mean the usual deployment pattern [B]: the user sends a prompt (text or token IDs) over TLS. The provider's server runs the whole model on its accelerator: HF `generate`, or a serving engine such as vLLM or TGI with continuous batching and a paged KV cache. It keeps the KV cache in its own memory, samples the next token, and streams the text back. TLS protects the data *in transit* only. The server decrypts it on arrival and computes on plaintext.
+By a standard server we mean the usual deployment pattern [B; cite: Orca22, vLLM23, TGI, TLS13]: the user sends a prompt (text or token IDs) over TLS. The provider's server runs the whole model on its accelerator: HF `generate`, or a serving engine such as vLLM or TGI with continuous batching and a paged KV cache. It keeps the KV cache in its own memory, samples the next token, and streams the text back. TLS protects the data *in transit* only. The server decrypts it on arrival and computes on plaintext.
 
 The plaintext timings in this report (for example 1.8 ms/token for 3M) come from the HF reference on the **CPU**, at batch size 1. They are a reference speed, not a tuned serving engine.
 
@@ -218,8 +219,8 @@ The plaintext timings in this report (for example 1.8 ms/token for 3M) come from
 | 3. Embedding lookup (`wte`, `wpe`) | Server | Client | Client only |
 | 4. LayerNorm | Server | Client | Client only |
 | 5. Q/K/V/out projections | Server (plaintext GEMM) | Server on ciphertexts (`mul_plain` + rotations), unless the split policy keeps them on the client | Nobody sees the plaintext input or output except the client |
-| 6. Attention scores, mask, softmax, mixing | Server (fused kernel, for example FlashAttention [B]) | Client, in plaintext | Client only |
-| 7. KV cache | Server memory (often paged and shared across requests by prefix [B]) | Client memory (HF `past_key_values` returned to the client loop) | Client only |
+| 6. Attention scores, mask, softmax, mixing | Server (fused kernel, for example FlashAttention [B; cite: FA22]) | Client, in plaintext | Client only |
+| 7. KV cache | Server memory (often paged and shared across requests by prefix [B; cite: vLLM23, SGLang24]) | Client memory (HF `past_key_values` returned to the client loop) | Client only |
 | 8. MLP `c_fc` → GELU → `c_proj` | Server | `c_fc` and `c_proj` on the server, encrypted; GELU on the client | Client only |
 | 9. Residual adds, final LayerNorm | Server | Client | Client only |
 | 10. `lm_head` (vocabulary projection) | Server | Server, encrypted (`all`), or client (`no_lm_head`) | Client only |
@@ -280,11 +281,11 @@ Each subsection has the same structure: what a standard server does, what this s
 - **Standard:** float32 or bf16 tensors. A 128-value activation is 512 bytes in float32.
 - **This system:** Each activation vector (one position, one layer input) is packed into the 8,192 slots of one CKKS ciphertext. The ciphertext is a pair of polynomials of degree < 2^14 with 4 RNS limbs: 1,049,681 bytes, whether it holds 1 value or 8,192 [M]. Expansion against float32 [D]: 4,100× (hidden 64), 2,050× (128), 1,025× (256), 342× (768).
 - **Security contribution:**
-  - **Confidentiality under RLWE.** CKKS is IND-CPA secure under the Ring-LWE assumption [B]. Without the secret key, ciphertexts of different activations are computationally indistinguishable. The parameters are set at `HEStd_128_classic`, and OpenFHE builds the context only if the modulus fits that security level [B: OpenFHE validates against the HE standard tables; for N = 2^14 the 128-bit classical bound is log Q ≤ 438 bits].
+  - **Confidentiality under RLWE.** CKKS is IND-CPA secure under the Ring-LWE assumption [B; cite: CKKS17, LPR10]. IND-CPA is the right notion here *only* because decryptions are never shown to the server. See §5.2 and [cite: LM21]. Without the secret key, ciphertexts of different activations are computationally indistinguishable. The parameters are set at `HEStd_128_classic`, and OpenFHE builds the context only if the modulus fits that security level [B; cite: HES18, OpenFHE22. Checked online: the HE standard's 128-bit classical bound is log Q ≤ 438 bits for N = 2^14 and ≤ 218 bits for N = 2^13. Not checked: the claim that OpenFHE refuses a ring dimension that is too small for the chosen security level. Verify it in the OpenFHE source/docs before stating it.].
   - **Randomized encryption.** Every call encrypts with fresh randomness. The same activation encrypted twice gives unrelated ciphertexts. The server cannot tell whether two positions carry equal vectors. The `--server-view` panel shows a different SHA-256 for every received ciphertext.
   - **Constant size.** Every uploaded ciphertext is the same size, and every output chunk of a layer is the same size. Sizes do not leak values.
 - **Cost:** Bandwidth (§7.6), memory, and approximate arithmetic (§4.10).
-- **Subtle point [B]:** The evaluation keys (rotation keys) are encryptions of functions of the secret key. Giving them to the server relies on the standard circular-security assumption that FHE schemes make [B].
+- **Subtle point [B; cite: Gen09, Guide24]:** The evaluation keys (rotation keys) are encryptions of functions of the secret key. Giving them to the server relies on the standard circular-security assumption that FHE schemes make [B; cite: Gen09, CKKS17, Guide24].
 
 ### 4.4 The server runs a fixed, data-oblivious circuit
 
@@ -308,10 +309,10 @@ Each subsection has the same structure: what a standard server does, what this s
 
   | Operation on the server | Depth | Ring N | Evaluation keys | Result |
   | --- | ---: | ---: | ---: | --- |
-  | GELU, Chebyshev degree 15 / 31 | 6 / 7 | 2^15 | relinearization key 17–19 MB | Error 2.8e-4 / 1.7e-7. Diverges, or decryption fails, outside the fitted interval [−4, 4]. |
+  | GELU [cite: GELU16], Chebyshev degree 15 / 31 (OpenFHE `EvalChebyshevFunction`, Paterson–Stockmeyer [cite: PS73, OpenFHE22]) | 6 / 7 | 2^15 | relinearization key 17–19 MB | Error 2.8e-4 / 1.7e-7. Diverges, or decryption fails, outside the fitted interval [−4, 4]. |
   | Fused `c_fc` → GELU → `c_proj` | 7–9 | 2^15 | 321–401 MB | 5.1–7.8× slower than 2 round trips (523–717 ms against 92 ms, quiet CPU). Saves 1 round trip. Break-even RTT about 430–625 ms. |
-  | LayerNorm (Chebyshev 1/√·) | 8–10 | 2^15 | 154–176 MB | Needs a variance interval for each layer. Variance spans 124× across blocks. One global interval degrades the error by 18,200×. |
-  | Softmax (exp + Goldschmidt reciprocal) | 15 | 2^16 | 346–623 MB | 1.5–2.6 s for one head. **Breaks** on block 2, because unscaled scores reach −216 and a homomorphic max would need bootstrapping. |
+  | LayerNorm [cite: LN16] (Chebyshev 1/√·) | 8–10 | 2^15 | 154–176 MB | Needs a variance interval for each layer. Variance spans 124× across blocks. One global interval degrades the error by 18,200×. |
+  | Softmax (exp + Goldschmidt reciprocal [cite: CKKLL19]) | 15 | 2^16 | 346–623 MB | 1.5–2.6 s for one head. **Breaks** on block 2, because unscaled scores reach −216 and a homomorphic max [cite: CKK20] would need bootstrapping. |
   | q·Kᵀ (ct × ct) | 1–2 | 2^14 | 2.6–12.6 MB | Possible and accurate (about 1e-8). It saves no round trip, because softmax must follow on the client. |
 
 - **Security contribution:**
@@ -322,11 +323,11 @@ Each subsection has the same structure: what a standard server does, what this s
 
 ### 4.7 The KV cache and attention stay on the client: the server is stateless
 
-- **Standard:** The server keeps the KV cache for every active session, often paged and shared between requests with the same prefix [B].
+- **Standard:** The server keeps the KV cache for every active session, often paged and shared between requests with the same prefix [B; cite: vLLM23, SGLang24].
 - **This system:** HF's `past_key_values` are returned to the client's generation loop (`stream_tokens`). Attention over the cache runs on the client. The server keeps no per-session state except the session's evaluation keys and its own weights.
 - **Security contribution:**
   - The server holds no user state that could leak later: no cache, no prefix tree, no stored activations.
-  - There is no cross-user cache sharing. Prefix caching in plaintext servers is a known timing side channel between tenants [B]. Here there is nothing to share.
+  - There is no cross-user cache sharing. Prefix caching in plaintext servers is a known timing side channel between tenants [B; cite: Song24, Zheng24, Gu25]. Here there is nothing to share.
   - The server's work per token is **independent of the context length T**. For TinyStories-1M, one cached decode token costs 479 rotations, 512 `mul_plain`, 897 adds, 49 encryptions and 71 decryptions after prefills of 1, 8 or 32 tokens [M] (`results/ckks_analysis.md` §1; asserted in `tests/test_ckks_analysis.py::test_cached_decode_server_counts_do_not_depend_on_context`). The server's per-call compute time therefore reveals nothing about T. The call *count* still does (§4.9).
 - **Cost:** Client memory grows with T. Client attention compute grows with T, but it is plaintext and tiny: 7.1 µs per layer at T = 16 and 27 µs at T = 2,048 for 1M [M, loaded CPU]. Modeled all-server attention, by contrast, would be 2.2× (3M) to 3.2× (1M) the cost of *all* linear layers at T = 2,048, and that is a lower bound [E].
 
@@ -374,28 +375,28 @@ From that, the server can infer:
 
 ### 4.11 The model is not protected from the client
 
-- **Standard:** The client sees output tokens, and maybe log-probabilities. Extracting the model takes many black-box queries [B].
-- **This system:** The client sees every intermediate activation, so it sees the plaintext output of every encrypted layer. It also chooses every layer input. By linearity, querying a layer with the basis vectors e_1, …, e_{d_in} returns the columns of W, and the zero vector returns b. So `d_in + 1` chosen queries per layer extract the layer exactly [D: by linearity; not implemented or measured]. In addition:
+- **Standard:** The client sees output tokens, and maybe log-probabilities. Extracting the model takes many black-box queries [B; cite: Tramer16, Carlini24].
+- **This system:** The client sees every intermediate activation, so it sees the plaintext output of every encrypted layer. It also chooses every layer input. By linearity, querying a layer with the basis vectors e_1, …, e_{d_in} returns the columns of W, and the zero vector returns b. So `d_in + 1` chosen queries per layer extract the layer exactly [D: by linearity; not implemented or measured. Related, stronger attacks extract whole ReLU networks from black-box access: cite: Carlini20]. In addition:
   - **Method A partial sums.** After rotate-and-sum, the slots between the output slots (`j·d_pad`) hold partial sums of products of neighboring weight rows with x. Without compaction the client decrypts all 8,192 slots and sees them (PLAN.md limitation).
-  - **No circuit privacy.** The server does not re-randomize or noise-flood its outputs, so the noise in the returned ciphertext can depend on the computation [B: circuit privacy in FHE needs noise flooding or sanitization].
+  - **No circuit privacy.** The server does not re-randomize or noise-flood its outputs, so the noise in the returned ciphertext can depend on the computation [B; cite: Gen09, DS16, LMSS22. Circuit privacy in FHE needs noise flooding or sanitization].
 - **Observation [D, not tested as a security property]:** output compaction multiplies every method-A output chunk by a 0/1 mask before merging (§7.5.3). The non-output slots then hold zero plus CKKS noise, not partial sums. Compaction therefore removes the partial-sum leak as a side effect. Chosen-input extraction remains.
-- **What would fix it [B]:** additive masking or secret sharing of layer outputs, with the nonlinear layers evaluated jointly (garbled circuits, oblivious transfer, or HE-MPC hybrids). This is the main cost of hybrid secure-inference protocols in the literature, and this project does not attempt it.
+- **What would fix it [B; cite: GAZELLE18, Iron22, BOLT24, BumbleBee25]:** additive masking or secret sharing of layer outputs, with the nonlinear layers evaluated jointly (garbled circuits, oblivious transfer, or HE-MPC hybrids). This is the main cost of hybrid secure-inference protocols in the literature, and this project does not attempt it.
 
 ### 4.12 Integrity: the server is trusted to compute correctly
 
 - **Standard:** The user trusts the provider to run the advertised model.
 - **This system:** The server is semi-honest. A malicious server could return `Enc(W'x)` for a cheaper W' or a targeted bias, and the client would not notice. The CKKS layer adds no integrity. Two proofs of concept exist (`verify/integrity.py`, tested on the mock backend):
-  - `FreivaldsCommitment`: in a trusted setup, the model owner publishes `U = R·W`, `v = R·b` for k secret Rademacher probes R. The client checks `‖R·ŷ − (U·x + v)‖∞ ≤ τ`. For 3M with k = 8: about 93 KB of client state and about 0.66 M flops per token, against 5.9 s per token of encrypted inference [E]. It catches any tampering while R stays secret.
+  - `FreivaldsCommitment` (Freivalds' randomized check [cite: Fre79]): in a trusted setup, the model owner publishes `U = R·W`, `v = R·b` for k secret Rademacher probes R. The client checks `‖R·ŷ − (U·x + v)‖∞ ≤ τ`. For 3M with k = 8: about 93 KB of client state and about 0.66 M flops per token, against 5.9 s per token of encrypted inference [E]. It catches any tampering while R stays secret.
   - `ChallengeQueryVerifier`: the client mixes in known-answer queries. IND-CPA makes them indistinguishable from real queries. With rate p, the server overhead is (1 + p), and persistent cheating is caught with probability 1 − (1 − p)^m over m queries.
   - Tests: honest outputs pass with residual below 1e-10. A 0.05 single-logit shift, a zeroed response, or a server that scales outputs by 0.95 is rejected.
 - **Security contribution:** The design makes integrity *checkable* without the client holding W. A plaintext standard server could offer the same Freivalds check, so this is not unique to FHE.
 
 ### 4.13 No cross-user batching
 
-- **Standard:** Continuous batching packs many users' tokens into one GEMM. This is the main source of serving throughput [B].
+- **Standard:** Continuous batching packs many users' tokens into one GEMM. This is the main source of serving throughput [B; cite: Orca22, vLLM23].
 - **This system:** Each user has their own key pair. Ciphertexts under different keys cannot share one SIMD slot vector or be added together. The server processes each user's calls separately.
 - **Security contribution:** There is no mixing of user data in one computation, and nothing to leak across tenants through shared batches. Each user's data is protected by a different key.
-- **Cost:** No batching amortization. Throughput scales only by running independent calls concurrently (GPU streams, more GPUs). Multi-key FHE could combine users, but at a large cost [B].
+- **Cost:** No batching amortization. Throughput scales only by running independent calls concurrently (GPU streams, more GPUs). Multi-key FHE could combine users, but at a large cost [B; cite: LTV12, CDKS19].
 
 ### 4.14 Session setup and transport
 
@@ -433,10 +434,10 @@ From that, the server can infer:
 
 1. Every message from the client to the server is a fresh CKKS encryption under the client's public key. The client sends nothing else: no token IDs, no plaintext, and no decrypted values.
 2. The server's view is therefore (pk, evaluation keys, c_1, …, c_n, L), where L is the leakage function: the number of calls, the layer identity and timing of each call, and the number of chunks per call.
-3. Under IND-CPA security of CKKS (RLWE), plus the usual circular-security assumption for the evaluation keys [B], a simulator that knows only L can produce encryptions of zero that the server cannot tell apart from the real view.
+3. Under IND-CPA security of CKKS (RLWE), plus the usual circular-security assumption for the evaluation keys [B; cite: CKKS17, Gen09, Guide24], a simulator that knows only L can produce encryptions of zero that the server cannot tell apart from the real view.
 4. So the server learns nothing beyond L.
 
-**Why the known CKKS IND-CPA^D attack does not apply here [B, needs citation: Li and Micciancio, Eurocrypt 2021].** That attack recovers the secret key when an adversary sees *decryption results* of CKKS ciphertexts, because CKKS decryptions contain noise that depends on the key. In this protocol the client never returns decrypted values to the server. It returns *fresh encryptions* of values computed from them. If a deployment ever returned decrypted values to the server (for example, logging the client's decrypted logits on the server), this attack would become relevant.
+**Why the known CKKS IND-CPA^D attack does not apply here [B; cite: LM21; see also LMSS22, Guide24].** That attack recovers the secret key when an adversary sees *decryption results* of CKKS ciphertexts, because CKKS decryptions contain noise that depends on the key. In this protocol the client never returns decrypted values to the server. It returns *fresh encryptions* of values computed from them. If a deployment ever returned decrypted values to the server (for example, logging the client's decrypted logits on the server), this attack would become relevant.
 
 ### 5.3 What is not protected (limitations, stated plainly)
 
@@ -448,7 +449,7 @@ Copied in substance from the plan's binding list, with additions from this exten
 4. The server still learns metadata: the number of tokens, the prompt length, timing, and which layer is running (§4.9).
 5. The network is simulated in one process. Traffic is modeled from OpenFHE serialized sizes. HEonGPU and DESILO wire sizes were not measured end to end.
 6. The client and server objects share an address space. The isolation is structural, not enforced.
-7. The security level is classical 128-bit (`HEStd_128_classic`), not the post-quantum level (`HEStd_128_quantum`), which would need a smaller modulus for the same N [B].
+7. The security level is classical 128-bit (`HEStd_128_classic`), not the post-quantum level (`HEStd_128_quantum`), which would need a smaller modulus for the same N [B; cite: HES18, OpenFHE22].
 
 ### 5.4 Equivalence with the reference model
 
@@ -479,23 +480,23 @@ Results [M]:
 
 ### 5.5 How standard serving techniques fare under this design
 
-| Standard technique [B for the technique] | What happens here | Why |
+| Standard technique [B; cite: given in each row] | What happens here | Why |
 | --- | --- | --- |
-| Continuous / dynamic batching across users | Not applicable | Different keys per user (§4.13). Users can run concurrently, but they cannot share slots. |
+| Continuous / dynamic batching across users [cite: Orca22, vLLM23] | Not applicable | Different keys per user (§4.13). Users can run concurrently, but they cannot share slots. |
 | Batched prefill (one GEMM for T tokens) | Lost. Prefill costs T × (decode cost). | `EncryptedLinear` encrypts each position separately. Counters are exactly linear in T: 479/958/1,916/3,832 rotations for T = 1/2/4/8 [M]. Packing positions in slots gives ≤ 1.16× (1M) and 1.00× (3M) [E] (§8.1). |
-| Paged KV cache, prefix caching | Moved to the client. The server is stateless. | §4.7. It also removes a cross-tenant side-channel class. |
-| FlashAttention / fused attention kernels | Irrelevant to the server | Attention runs on the client in plaintext. |
-| Weight quantization (INT8/FP8/INT4) | No speed or memory benefit | A CKKS plaintext has a fixed size (a full ring element) whatever the weight precision. Quantization would only add error. The analogous trick is DESILO "light plaintexts" (66 KB instead of 656 KB) for weights in [−1, 1] (§7.4.4). |
-| Speculative decoding | No benefit | Verifying k draft tokens is k positions, so k× the server work, with no batching gain. The draft model would also need weights on the client. |
-| Tensor parallelism | Possible in principle, not implemented | The output chunks of a layer are independent ciphertext computations. They could run on several CUDA streams or GPUs (§8.3). |
+| Paged KV cache, prefix caching [cite: vLLM23, SGLang24] | Moved to the client. The server is stateless. | §4.7. It also removes a cross-tenant side-channel class. |
+| FlashAttention / fused attention kernels [cite: FA22] | Irrelevant to the server | Attention runs on the client in plaintext. |
+| Weight quantization (INT8/FP8/INT4) [cite: LLMint8, GPTQ] | No speed or memory benefit | A CKKS plaintext has a fixed size (a full ring element) whatever the weight precision. Quantization would only add error. The analogous trick is DESILO "light plaintexts" (66 KB instead of 656 KB) for weights in [−1, 1] (§7.4.4). |
+| Speculative decoding [cite: SpecDec23] | No benefit | Verifying k draft tokens is k positions, so k× the server work, with no batching gain. The draft model would also need weights on the client. |
+| Tensor parallelism [cite: Megatron19] | Possible in principle, not implemented | The output chunks of a layer are independent ciphertext computations. They could run on several CUDA streams or GPUs (§8.3). |
 | Pipeline parallelism across layers | Not possible within one token | Each layer depends on the client's nonlinear step after the previous one. |
 | CUDA graphs / kernel fusion | Analog: lazy rescale, hoisted rotations | §7.4. At these sizes the GPU is limited by launch overhead (a multiply and an add both take about 5.6 µs). |
-| Prefill/decode disaggregation | No benefit | Prefill has no batching efficiency here. |
+| Prefill/decode disaggregation [cite: DistServe24] | No benefit | Prefill has no batching efficiency here. |
 | Server-side sampling, stop sequences, logit processors | Moved to the client | The server never has logits in plaintext (§4.8). |
 | Load balancing and autoscaling | Easier | Calls are stateless. Any replica with the weights and that session's evaluation keys can serve any call [D]. |
 | Keeping weights resident in HBM | Same idea: device-cached encoded plaintexts | About 22× expansion, so device memory runs out sooner (§7.7). |
 | Request logging, observability, debugging | Only ciphertexts and metadata on the server | Debugging needs client-side tools: the mock backend, `verify/trace.py`. |
-| Model architecture choice for speed | Different trade-offs | The server cost is only the linear layers. Attention vs convolution hardly matters to the server, because mixing runs on the client. In the LFM2.5-350M probe, one convolution block and one attention block both spent about 43 s of 50–54 s in their feed-forward layers [M] `RESULTS.md` Phase 4(b). |
+| Model architecture choice for speed | Different trade-offs | The server cost is only the linear layers. Attention vs convolution hardly matters to the server, because mixing runs on the client. In the LFM2.5-350M [cite: LFM25] probe, one convolution block and one attention block both spent about 43 s of 50–54 s in their feed-forward layers [M] `RESULTS.md` Phase 4(b). |
 
 ### 5.6 Alternatives for the same goal (for the discussion section)
 
@@ -504,9 +505,9 @@ Results [M]:
 | Standard server | No | Yes | Plaintext speed | Trust the provider |
 | On-device inference (our `--split none`) | Yes (nothing is sent) | **No**: the client holds all weights | Plaintext speed: about 1,700× faster than encrypted OpenFHE `all` for 1M (0.0013 vs 2.17 s) [D] | Trust your own device |
 | This project (client-aided CKKS, linear layers only) | Yes, except metadata | No (§4.11) | 0.037 s/token (1M) to 1.85–2.49 s/token (33M) on the GPU (localhost); network-bound when networked | RLWE hardness; semi-honest server |
-| Hybrid HE + MPC (secret-shared nonlinear layers) [B] | Yes | Yes, largely | Slower: more communication and rounds [B] | Cryptographic; often 2 parties |
-| Trusted execution environments (CPU enclaves, GPU confidential computing) [B] | Yes, if the hardware is trusted | Yes | Near plaintext [B] | Trust the hardware vendor; side channels [B] |
-| Full FHE, non-interactive, with bootstrapping | Yes | Partially | Themis: Llama-3-8B, one 128-token prompt pass in 366.4 s on an H100, no token-by-token generation (cited in `PLAN.md`) | RLWE; needs polynomial-friendly models |
+| Hybrid HE + MPC (secret-shared nonlinear layers) [B; cite: GAZELLE18, Iron22, BOLT24, BumbleBee25] | Yes | Yes, largely | Slower: more communication and rounds [B; cite: same] | Cryptographic; often 2 parties |
+| Trusted execution environments (CPU enclaves, GPU confidential computing) [B; cite: SGX16, H100CC] | Yes, if the hardware is trusted | Yes | Near plaintext (vendor claim) [B; cite: H100CC] | Trust the hardware vendor; side channels [B; cite: Foreshadow18] |
+| Full FHE, non-interactive, with bootstrapping [cite: THE-X22, NEXUS25, Odin26] | Yes | Partially | Odin (`PLAN.md` calls it "Themis"): Llama-3-8B, 128-token input, all 32 layers, 366.4 s of server-side FHE evaluation and 58.9 GiB peak memory on one H100 80 GB. That is 4.51× faster than the THOR baseline on the same setup. No token-by-token generation is reported. [cite: Odin26, checked online] | RLWE; needs polynomial-friendly models |
 
 Key framing for the report: this project sits between on-device inference (fast, but the model is given away) and full FHE (non-interactive, but minutes per pass). It buys input and output privacy at "seconds per token on a CPU, tenths of a second on a GPU" for tiny models, by keeping every nonlinear step on the client.
 
@@ -534,7 +535,7 @@ Median ms, 8,192 slots, N = 2^14. Sources: `results/gpu_1M.md` (OpenFHE: 20 runs
 
 HEonGPU speedup over OpenFHE (4 threads) [M]: encode 34×, encrypt 34×, decrypt 91×, `mul_plain` 190× (44× eager), add 10×, rotate 53×.
 
-**Why a rotation is expensive [M + B].** A rotation applies a Galois automorphism to the ciphertext polynomials. That step is cheap: a permutation of coefficients. The result is then encrypted under a permuted secret key, so a *key-switching* step with the rotation key brings it back. Key switching needs extra NTTs and an inner product with the key, and it works on extended moduli [B]. A plaintext multiply is a slot-wise product on each limb. Measured ratio rotate/`mul_plain`: 1.9 (Phase 0) to 2.1 on the CPU, and **8.6 on HEonGPU** (0.0501/0.0058) [D]. On the GPU a multiply is so cheap (5.8 µs, about the same as an add) that it is limited by kernel-launch and Python overhead, not arithmetic.
+**Why a rotation is expensive [M + B; cite: GHS12, HS14, HK20, KPZ21].** A rotation applies a Galois automorphism to the ciphertext polynomials. That step is cheap: a permutation of coefficients. The result is then encrypted under a permuted secret key, so a *key-switching* step with the rotation key brings it back. Key switching needs extra NTTs and an inner product with the key, and it works on extended moduli (hybrid key switching) [B; cite: HK20, KPZ21]. A plaintext multiply is a slot-wise product on each limb. Measured ratio rotate/`mul_plain`: 1.9 (Phase 0) to 2.1 on the CPU, and **8.6 on HEonGPU** (0.0501/0.0058) [D]. On the GPU a multiply is so cheap (5.8 µs, about the same as an add) that it is limited by kernel-launch and Python overhead, not arithmetic.
 
 At the deeper parameters a server-side nonlinear step would need (N = 2^15, depth 8): rotate 11.06 ms, `mul_plain` 4.52 ms, ct × ct + relinearize 16.74 ms, fresh ciphertext 5,244,701 B. That is about 4.2–5× the deployed parameters' cost [M, loaded CPU] (`results/ckks_analysis.md` §5).
 
@@ -625,7 +626,7 @@ Each decision lists: **what**, **why**, **effect** (measured where possible), **
 #### 7.1.1 Client-aided design, no bootstrapping (the decision that makes everything else possible)
 
 - **What.** The server evaluates only linear layers, each exactly one plaintext multiply deep. The client decrypts after every layer, runs the nonlinear step, and sends a *fresh* ciphertext to the next layer.
-- **Why.** A fresh ciphertext has fresh noise, so the noise budget never runs out and bootstrapping is never needed. Bootstrapping is the most expensive FHE operation. It needs a deep modulus chain, a much larger ring, and many rotation keys [B]. Dropping it was the plan's key decision for a 6-hour build.
+- **Why.** A fresh ciphertext has fresh noise, so the noise budget never runs out and bootstrapping is never needed. Bootstrapping is the most expensive FHE operation. It needs a deep modulus chain, a much larger ring, and many rotation keys [B; cite: CKKSBoot18, BMTH21, Guide24]. Dropping it was the plan's key decision for a 6-hour build.
 - **Effect.** It allows the smallest secure parameters (N = 2^14, depth 2). Compared with the next parameter set that any server-side nonlinear step would need (N = 2^15, depth 7–9), every primitive is about 4–5× cheaper and every ciphertext about 5× smaller [M, §6.1]. The measured fused-MLP experiment shows the whole-layer effect: 92 ms (2 round trips, depth 2) against 523–717 ms (1 round trip, depth 8–9) [M, quiet CPU].
 - **Trade-offs.**
   - One round trip per linear layer: 49 per token (33 with fusion). Latency-bound on real networks (§7.6).
@@ -639,12 +640,12 @@ Each decision lists: **what**, **why**, **effect** (measured where possible), **
 - **Why each value.**
   - *Depth 2:* a linear layer needs 1 level. The second level is spare, and output compaction uses it (§7.5.3).
   - *40-bit scale:* the precision table [M] gives a per-operation error of 4.4e-9 → 1.3e-8 at 40 bits, 1.5e-7 → 3.3e-7 at 35 bits, and 4.8e-6 → 1.7e-5 at 30 bits. With the measured noise-to-logit gain of about 3,200, a 30-bit scale would give logit errors of about 0.015–0.054 [E]. That is above the smallest half-gap observed in verification (0.0096 on the 3M near-tie), so tokens could flip. 35 bits would give about 5e-4–1e-3 [E]. That would still certify most steps, but with a thin margin. 40 bits puts the CKKS error below float32 rounding (§4.10).
-  - *N = 2^14:* 8,192 slots hold a whole replicated activation and many weight rows. It is a standard 128-bit size for this modulus [B].
+  - *N = 2^14:* 8,192 slots hold a whole replicated activation and many weight rows. It is a standard 128-bit size for this modulus [B; cite: HES18].
 - **Trade-offs.** No headroom at all:
   - A third chained multiply returns a ciphertext that **does not decrypt**, and the evaluator raises no error [M]. That is a silent-failure risk, which `tests/test_ckks_analysis.py::test_third_chained_multiply_cannot_be_decrypted` documents.
   - Two linear layers can be chained on the server only with a layout repair (7 extra rotate-and-adds for method B). A third layer is impossible [M].
   - Any server-side nonlinear step needs a separate, larger context.
-- **Not explored.** N = 2^13 would halve the ciphertext size and roughly halve the cost of each operation [B], but give only 4,096 slots. We did not check whether this modulus chain (with key-switching primes) fits the 128-bit bound for 2^13 (log Q ≤ 218 bits [B]).
+- **Not explored.** N = 2^13 would halve the ciphertext size and roughly halve the cost of each operation [B; NTT-based operations cost O(N log N) per RNS limb; cite: RNSCKKS18], but give only 4,096 slots. We did not check whether this modulus chain (with key-switching primes) fits the 128-bit bound for 2^13 (log Q ≤ 218 bits [B; cite: HES18, checked online]).
 
 #### 7.1.3 Keep the KV cache and attention on the client
 
@@ -656,6 +657,8 @@ Each decision lists: **what**, **why**, **effect** (measured where possible), **
 
 #### 7.2.1 Method A: replicate the input, multiply, rotate-and-sum
 
+Related packings in the literature: [cite: GAZELLE18, HS14]. Method A is a row-wise inner-product packing with a log-depth rotate-and-sum.
+
 - **What.** The client zero-pads x to `d_pad` and tiles it `S/d_pad` times. Each weight plaintext holds `S/d_pad` rows, one per block. The server does 1 `mul_plain` per chunk, then `log2(d_pad)` rotate-and-add steps with shifts 1, 2, 4, …, d_pad/2. Output row j of a chunk is in slot `j·d_pad`.
 - **Why.** It is cheapest when `d_out` is small relative to the slots (square and wide layers): one multiply and a logarithmic number of rotations per chunk. For the 3M q/k/v/out projections: 2 chunks × 7 = 14 rotations, against 127 with method B [M].
 - **Effect.** It is selected for 48 of 49 layers in 1M/3M/8M [M].
@@ -666,6 +669,8 @@ Each decision lists: **what**, **why**, **effect** (measured where possible), **
 - **Code.** `fhe/matvec.py::PackedLinear.forward` (method A branch), `pack_input`, `pack_linear`.
 
 #### 7.2.2 Method B: diagonals with one shared rotation chain
+
+This is the diagonal method of Halevi and Shoup [cite: HS14], generalized to tall matrices by stacking output chunks.
 
 - **What.** `D[c][i][s] = W[c·S + s, (s + i) mod d_pad]`. The server computes `rots[i] = rotate(rots[i−1], 1)` once for i = 1 … d_pad−1 and shares it across all output chunks. Each chunk is `Σ_i mul_plain(rots[i], D[c][i])`. The output is dense: `y[c·S + s]` lands in slot s.
 - **Why.** For tall matrices (`lm_head`: 50,257 rows) method A needs one chunk per `S/d_pad` rows: 393 chunks (1M) and 2,358 rotations. Method B needs `d_pad − 1` rotations, whatever `d_out` is.
@@ -684,7 +689,7 @@ Each decision lists: **what**, **why**, **effect** (measured where possible), **
 - **Trade-offs.**
   - **Memory:** `chunks × d_pad` plaintexts. `lm_head` needs 448 (1M, about 240 MiB at 575,616 B), 896 (3M, about 480 MiB) and 1,792 (8M, about 0.96 GiB). Hence the 4 GiB per-layer cap.
   - Its multiplies scale with `d_out × d_pad / S`. It loses for square layers (§2.5).
-  - Its rotations run on the *fresh* level-0 ciphertext (more limbs), while method A rotates after the multiply at level 1 [M: level table]. A rotation at level 0 should cost more [B, not measured separately].
+  - Its rotations run on the *fresh* level-0 ciphertext (more limbs), while method A rotates after the multiply at level 1 [M: level table]. A rotation at level 0 should cost more, because key-switching cost grows with the number of RNS limbs [B; cite: HK20, KPZ21; not measured separately].
 - **Code.** `fhe/matvec.py::PackedLinear.forward` (method B branch).
 
 #### 7.2.3 A calibrated cost model picks the method per layer, and picks the model
@@ -708,7 +713,7 @@ Each decision lists: **what**, **why**, **effect** (measured where possible), **
 
 - **What.** Keys for shifts 1, 2, …, 4,096 (13 keys). Method A uses shifts up to `d_pad/2`. Method B uses only shift 1.
 - **Effect.** About 27 MB of evaluation keys at N = 2^14, depth 2 [E]. Short key generation: 0.024 s (OpenFHE, Phase 3), about 0.2 s (HEonGPU, including context) [M].
-- **Trade-offs.** No arbitrary shifts. A baby-step giant-step method B or hoisted rotations would need more keys (§8.3). Compaction doubles the set (§7.5.3).
+- **Trade-offs.** No arbitrary shifts. A baby-step giant-step method B or hoisted rotations [cite: HS18] would need more keys (§8.3). Compaction doubles the set (§7.5.3).
 
 ### 7.3 Runtime and integration decisions
 
@@ -740,7 +745,7 @@ Each decision lists: **what**, **why**, **effect** (measured where possible), **
 
 - **What.** `fhe/context.py::configure_threads()` sets `OMP_NUM_THREADS = min(physical cores, CPUs in the affinity mask)` = 8 on this machine, unless already set.
 - **Effect.** The Phase 3 baseline (8 threads) measured 5.94 s/token for 3M. The bench_gpu run (4 threads, `OMP_WAIT_POLICY=passive`, because other jobs shared the CPU) measured 6.62 s [M]. These are not a controlled A/B comparison.
-- **Trade-off.** Hyper-threads are not used. OpenFHE's operations at N = 2^14 have limited parallelism [B].
+- **Trade-off.** Hyper-threads are not used. OpenFHE parallelizes its low-level (double-CRT) operations with OpenMP, mostly over RNS limbs [B; cite: OpenFHE-perf]. A ciphertext here has only 2–4 limbs, so the loop-level parallelism is small [D, not measured].
 
 #### 7.3.5 A mock backend with identical counters
 
@@ -754,7 +759,7 @@ Each decision lists: **what**, **why**, **effect** (measured where possible), **
 
 - **What.** HEonGPU (`--backend gpu`) and DESILO (`--backend gpu-desilo`) implement the same `Backend` + `ClientKeys` protocol as OpenFHE. The packing, model and verification code did not change.
 - **Effect.** The same tests (`tests/test_matvec.py`, parametrized over `mock`, `openfhe`, `gpu`, `gpu-desilo`) and the same verification run on every backend. GPU tests skip without CUDA.
-- **Library choice** (`report/gpu.md`): DESILO was tried first, because it documents rotation and plaintext multiply. A probe of HEonGPU showed faster operations *and* exact control over the OpenFHE parameters, so HEonGPU became the default. FIDESlib (needs a native build and a patched OpenFHE), Phantom and liberate.fhe were not tried. EasyFHE, which the plan suggested, was not used.
+- **Library choice** (`report/gpu.md`): DESILO was tried first, because it documents rotation and plaintext multiply. A probe of HEonGPU showed faster operations *and* exact control over the OpenFHE parameters, so HEonGPU became the default. FIDESlib [cite: FIDES25] (needs a native build and a patched OpenFHE), Phantom [cite: Phantom24] and liberate.fhe [cite: Liberate] were not tried. EasyFHE [cite: EasyFHE], which the plan suggested, was not used. For background on GPU FHE acceleration, see [cite: Jung21].
 - **Effect on speed** [M]:
 
   | Model | OpenFHE warm s/token | HEonGPU | DESILO | HEonGPU speedup | DESILO speedup |
@@ -849,7 +854,7 @@ These decisions mainly cut the *number of round trips* and the *bytes per token*
 - **Other policies trade weight secrecy for speed.** Any layer kept on the client gives the client that layer's weights:
   - `none`: everything in plaintext on the client. About 1,700× faster than OpenFHE `all` for 1M [D]. No FHE, and no model protection.
   - `attention+fuse_qkv` / `mlp` / `last:2`: 2.6–4.4× lower modeled WAN latency [M/E]. Valid only if part of the model is public (for example, a public base model with private fine-tuned MLPs or last blocks).
-- **Trade-off for untied models.** In a model with a separate unembedding matrix (most modern LLMs untie it [B]), `no_lm_head` would give the client that matrix.
+- **Trade-off for untied models.** In a model with a separate unembedding matrix (for example, Llama-3-8B has `tie_word_embeddings: false` [B; cite: Llama3-cfg]), `no_lm_head` would give the client that matrix.
 
 #### 7.5.3 Output compaction (opt-in, `--compact`)
 
@@ -1029,15 +1034,15 @@ From the CPU baseline to the best GPU configuration: about 70× on localhost [D]
 
 | Idea | Result | Why it was rejected | Source |
 | --- | --- | --- | --- |
-| Server-side GELU (Chebyshev) | Accurate at degree 31, but depth 7 forces N = 2^15. It fails outside the interval (errors > 10^3 at ±0.5 past the edge for degree 59; `RuntimeError` at ±5–6). | Slower, larger keys, fragile on unseen inputs | `results/server_nonlinear.md` Exp. 1 |
+| Server-side GELU (Chebyshev, Paterson–Stockmeyer [cite: PS73]) | Accurate at degree 31, but depth 7 forces N = 2^15. It fails outside the interval (errors > 10^3 at ±0.5 past the edge for degree 59; `RuntimeError` at ±5–6). | Slower, larger keys, fragile on unseen inputs | `results/server_nonlinear.md` Exp. 1 |
 | Fused MLP on the server (BSGS `c_fc` → GELU → `c_proj`, 1 round trip) | 5.1–7.8× slower than 2 round trips on a quiet CPU. The wire bytes even *increase* (5.77–6.82 MB vs 5.25 MB). | Pays only if the RTT is above about 430–625 ms | Exp. 2 |
 | Server-side LayerNorm | Depth 8–10. Needs per-layer variance intervals (a global interval makes the error 18,200× worse). | Fragile, slow | Exp. 4 |
-| Server-side softmax | Depth 15, N = 2^16, 1.5–2.6 s per head. **Breaks** on block 2 (scores to −216; needs a homomorphic max and bootstrapping). | Infeasible without bootstrapping | Exp. 3b |
+| Server-side softmax | Depth 15, N = 2^16, 1.5–2.6 s per head. **Breaks** on block 2 (scores to −216; needs a homomorphic max [cite: CKK20] and bootstrapping [cite: CKKSBoot18]). | Infeasible without bootstrapping | Exp. 3b |
 | Server-side q·Kᵀ (ct × ct) | Works (about 1e-8). Per-token KV cache grows linearly in T (53.9 → 218 ms for T = 4 → 16). SIMD column packing stays flat (13 ms). | Saves no round trip (softmax must follow on the client) | Exp. 3a |
 | Chaining 2 linear layers on the server without a round trip | Wrong answer (error 1.8 vs values up to 1.89) because of the layout mismatch. Method B plus a 7-step layout repair works for 2 layers; a 3rd fails to decrypt. | A transformer has nonlinear steps between linear layers anyway | `results/ckks_analysis.md` §2 |
 | Packing several prompt positions per ciphertext | 1.16× server speedup for 1M (only the 64 × 64 layers have room), **1.00×** for 3M | The weights already fill the slots | `results/ckks_analysis.md` §4, `report/split.md` §3 |
 | Position-in-slot layout (feature i of all positions in ciphertext i) | 128 positions in 3.20 s with 0 rotations, vs 14.4 ms per position with method A; break-even about 222 positions [E] | Helps only long prefill; needs one ciphertext per feature | `results/ckks_analysis.md` §4 |
-| Hoisted rotations (HEonGPU `rotate_hoisted`, DESILO `rotate_many`) | 1.6× faster for 6 rotations of the same ciphertext in isolation (0.159 vs 0.248 ms; 0.52 vs 0.89 ms) | The current packings cannot use them: method A rotates a *new* ciphertext at each step; method B rotates by 1 in a chain | `results/gpu_1M.md` |
+| Hoisted rotations [cite: HS18] (HEonGPU `rotate_hoisted`, DESILO `rotate_many`) | 1.6× faster for 6 rotations of the same ciphertext in isolation (0.159 vs 0.248 ms; 0.52 vs 0.89 ms) | The current packings cannot use them: method A rotates a *new* ciphertext at each step; method B rotates by 1 in a chain | `results/gpu_1M.md` |
 | DESILO stacked chunks (one call on 7 stacked units) | 0.76 ms vs 0.35 ms for 7 separate calls (compact level 1) | The GPU is already busy, so fewer launches do not help | `results/gpu_1M.md` |
 | Threads for DESILO decode | 11.67 ms with 7 threads vs 11.50 ms for 7 serial calls | The library serializes decode | `results/gpu_1M.md` |
 | Client-side ciphertext cache for q/k/v | Would save encryptions only | Round trips and upload unchanged; superseded by `linear_many` | `report/split.md` §3 |
@@ -1056,16 +1061,16 @@ From the CPU baseline to the best GPU configuration: about 70× on localhost [D]
 
 | Idea | Expected effect | Risk / cost | Status |
 | --- | --- | --- | --- |
-| Baby-step giant-step method B with hoisted baby steps | Method B rotations from `d_pad − 1` to about 2√d_pad (e.g. 255 → about 30 for 8M `lm_head`); hoisting measured 1.6× on 6 rotations | More rotation keys; plaintexts must be pre-rotated | Not built. The fused-MLP prototype already used BSGS (`b = g = 8`, 14 rotations instead of 63). |
+| Baby-step giant-step method B with hoisted baby steps [cite: HS18, BMTH21] | Method B rotations from `d_pad − 1` to about 2√d_pad (e.g. 255 → about 30 for 8M `lm_head`); hoisting measured 1.6× on 6 rotations | More rotation keys; plaintexts must be pre-rotated | Not built. The fused-MLP prototype already used BSGS (`b = g = 8`, 14 rotations instead of 63). |
 | Fused rotate-and-sum for method A | Fewer kernel launches | HEonGPU's `sum_slots`/`inner_product` sum *all* slots; method A needs partial sums over `d_pad` slots | Not built |
 | Several CUDA streams per layer | Overlap the independent output chunks of a layer (8M `c_fc`: 32 chunks) | Stream management; HEonGPU takes a stream argument in every call | Not built |
 | Pipelining transfer and compute | Overlap the download of chunk i with the compute of chunk i + 1. The network model currently assumes no overlap. | Needs a real network stack | Not built |
-| Seeded or symmetric-key encryption for uploads | Roughly halves the upload [B: the client holds the secret key, so the random polynomial a can be sent as a seed] | Library support | Not measured |
+| Seeded or symmetric-key encryption for uploads | Roughly halves the upload [B; cite: SEAL. SEAL documents that symmetric-key ciphertexts have "half of the ciphertext data … pseudo-random and can be generated from a seed, reducing the size … by nearly 50%". The client holds the secret key, so it can use symmetric-key encryption] | Library support | Not measured |
 | Encrypt inputs at a lower level | A layer without compaction needs 1 level, so a level-1 fresh ciphertext (787,743 B instead of 1,049,681 B) would cut the upload by about 25% [E] | Must keep the level needed for compaction | Not measured |
 | Mod-switch outputs to the lowest decryptable level before download | Uncompacted outputs 787,743 → 525,501 B (−33%) [E] | Level-3 ciphertexts do not decrypt [M], so level 2 is the floor | Not measured |
 | Measure real serialized bytes on GPU backends | HEonGPU's fresh ciphertext is 786,483 B vs OpenFHE 1,049,681 B, so the true traffic is likely lower than modeled | — | Not measured |
 | Pad or constant-rate scheduling to hide metadata | Hides the prompt length and the token count | Wasted compute and traffic | Not built |
-| Output masking / secret sharing for model privacy | Protects the weights from the client | Requires MPC for the nonlinear layers; large cost [B] | Out of scope |
+| Output masking / secret sharing for model privacy | Protects the weights from the client | Requires MPC for the nonlinear layers; large cost [B; cite: GAZELLE18, BOLT24, BumbleBee25] | Out of scope |
 
 ---
 
@@ -1090,7 +1095,7 @@ Figures worth making:
 - F5: the method A vs method B slot layouts (worked example: 4 × 2 matrix, 8 slots, from `PLAN.md`).
 - F6: the measured GPU ms per rotation converging to 0.050 ms (§6.3).
 
-Candidates to cut first: §5.5 (keep 3–4 rows), §5.6 (keep as a short paragraph), §7.3.4 (threads), §7.4.3–7.4.6 (merge into one "GPU backend engineering" paragraph), §7.11 (move to an appendix), and most [B] material unless it gets citations.
+Candidates to cut first: §5.5 (keep 3–4 rows), §5.6 (keep as a short paragraph), §7.3.4 (threads), §7.4.3–7.4.6 (merge into one "GPU backend engineering" paragraph), §7.11 (move to an appendix), and [B] material that is not central to the argument.
 
 **Claims that must keep their qualifiers in the final report:**
 
@@ -1098,6 +1103,7 @@ Candidates to cut first: §5.5 (keep 3–4 rows), §5.6 (keep as a short paragra
 - "WAN/LAN latency" is modeled, not measured.
 - 8M and 33M CPU numbers are cost-model estimates. These models were never run on the CPU.
 - The integrity mechanisms are mock-backend proofs of concept.
+- The large-model comparison point is "Odin" in the current arXiv version (`PLAN.md` says "Themis"). Cite it as [cite: Odin26].
 - The server-side nonlinear results come from stand-alone experiments, on one block or one head, mostly on a loaded CPU.
 - The 33M `all+fuse_qkv` localhost anomaly is unexplained.
 
@@ -1191,3 +1197,125 @@ uv run --locked python demo.py --backend gpu --model roneneldan/TinyStories-3M -
 - **Round trip:** one encrypt → server → decrypt exchange.
 - **Semi-honest:** follows the protocol but tries to learn from what it sees.
 - **IND-CPA:** indistinguishability under chosen-plaintext attack. Ciphertexts reveal nothing about their plaintexts to a bounded adversary.
+
+## Appendix E. References
+
+**How to use this list (for the agent that writes the final report).**
+
+- In-text keys look like `[cite: KEY]`. Each one maps to one row below.
+- **Status:** ✔ means the title, venue and identifier were checked online while this draft was written (December 2026). ○ means the reference was written from memory. Check every ○ entry before final use. Page numbers were not checked for any entry.
+- Where a paper has a peer-reviewed venue, cite the venue. The arXiv, ePrint or DOI identifier is for access.
+- "Used in" lists the draft sections that cite the entry, so that unused entries can be dropped after pruning.
+- Software (OpenFHE, HEonGPU, DESILO, transformers) should also be cited with the **exact versions** from §0.2.
+
+### E.1 CKKS, lattices and FHE foundations
+
+| Key | Reference | Identifier | Status | Used in |
+| --- | --- | --- | :---: | --- |
+| CKKS17 | J. H. Cheon, A. Kim, M. Kim, Y. Song. "Homomorphic Encryption for Arithmetic of Approximate Numbers." ASIACRYPT 2017, LNCS 10624. | ePrint 2016/421 | ○ | §4.3, §5.2 |
+| RNSCKKS18 | J. H. Cheon, K. Han, A. Kim, M. Kim, Y. Song. "A Full RNS Variant of Approximate Homomorphic Encryption." SAC 2018, LNCS 11349. | ePrint 2018/931 | ○ | §7.1.2 |
+| CKKSBoot18 | J. H. Cheon, K. Han, A. Kim, M. Kim, Y. Song. "Bootstrapping for Approximate Homomorphic Encryption." EUROCRYPT 2018. | ePrint 2018/153 | ○ | §7.1.1, §8.1 |
+| LPR10 | V. Lyubashevsky, C. Peikert, O. Regev. "On Ideal Lattices and Learning with Errors over Rings." EUROCRYPT 2010 (journal version: J. ACM 60(6), 2013). | DOI 10.1007/978-3-642-13190-5_1 | ○ | §4.3 |
+| Gen09 | C. Gentry. "Fully Homomorphic Encryption Using Ideal Lattices." STOC 2009. (Also: "A Fully Homomorphic Encryption Scheme," PhD thesis, Stanford, 2009. Circular security and circuit privacy are discussed there.) | DOI 10.1145/1536414.1536440 | ○ | §4.3, §4.11, §5.2 |
+| GHS12 | C. Gentry, S. Halevi, N. P. Smart. "Fully Homomorphic Encryption with Polylog Overhead." EUROCRYPT 2012. (Slot permutations via Galois automorphisms.) | ePrint 2011/566 | ○ | §6.1 |
+| HK20 | K. Han, D. Ki. "Better Bootstrapping for Approximate Homomorphic Encryption." CT-RSA 2020. (Hybrid key switching and its cost.) | ePrint 2019/688 | ○ | §6.1, §7.2.2 |
+| KPZ21 | A. Kim, Y. Polyakov, V. Zucca. "Revisiting Homomorphic Encryption Schemes for Finite Fields." ASIACRYPT 2021. (Key-switching variants and costs; used in OpenFHE.) | ePrint 2021/204 | ○ | §6.1, §7.2.2 |
+| KPP22 | A. Kim, A. Papadimitriou, Y. Polyakov. "Approximate Homomorphic Encryption with Reduced Approximation Error." CT-RSA 2022, LNCS 13161, pp. 120–144. (Source of OpenFHE's FLEXIBLEAUTO/FLEXIBLEAUTOEXT scaling.) | ePrint 2020/1118 | ✔ | §2.3 |
+| BMTH21 | J.-P. Bossuat, C. Mouchet, J. Troncoso-Pastoriza, J.-P. Hubaux. "Efficient Bootstrapping for Approximate Homomorphic Encryption with Non-Sparse Keys." EUROCRYPT 2021. (BSGS and hoisting in CKKS linear transforms.) | ePrint 2020/1203 | ○ | §7.1.1, §8.3 |
+| HES18 | M. Albrecht et al. "Homomorphic Encryption Security Standard." HomomorphicEncryption.org, Toronto, November 2018. (Also published as "Homomorphic Encryption Standard," in *Protecting Privacy through Homomorphic Encryption*, Springer 2021.) 128-bit classical bounds: log Q ≤ 218 (N = 2^13), ≤ 438 (N = 2^14). | https://homomorphicencryption.org/standard/ ; ePrint 2019/939 | ✔ (bounds) | §2.3, §4.3, §5.3, §7.1.2 |
+| Guide24 | J.-P. Bossuat, R. Cammarota, J. H. Cheon, I. Chillotti, B. R. Curtis, W. Dai, H. Gong, E. Hales, D. Kim, B. Kumara, C. Lee, X. Lu, C. Maple, A. Pedrouzo-Ulloa, R. Player, L. A. Ruiz Lopez, Y. Song, D. Yhee, B. Yildiz. "Security Guidelines for Implementing Homomorphic Encryption." IACR Communications in Cryptology 1(4), 2024. (A general reference for parameter selection, IND-CPA^D and circuit privacy.) | DOI 10.62056/anxra69p1 ; ePrint 2024/463 | ✔ | §2.3, §4.3, §5.2, §7.1.1 |
+| LM21 | B. Li, D. Micciancio. "On the Security of Homomorphic Encryption on Approximate Numbers." EUROCRYPT 2021, LNCS 12696. (Passive key-recovery attack on CKKS when decryptions are shared; IND-CPA^D.) | DOI 10.1007/978-3-030-77870-5_23 ; ePrint 2020/1533 | ✔ | §4.3, §5.2 |
+| LMSS22 | B. Li, D. Micciancio, M. Schultz, J. Sorrell. "Securing Approximate Homomorphic Encryption Using Differential Privacy." CRYPTO 2022. (Noise flooding for CKKS decryptions.) | ePrint 2022/816 | ○ | §4.11, §5.2 |
+| DS16 | L. Ducas, D. Stehlé. "Sanitization of FHE Ciphertexts." EUROCRYPT 2016. (Circuit privacy.) | ePrint 2016/164 | ○ | §4.11 |
+| LTV12 | A. López-Alt, E. Tromer, V. Vaikuntanathan. "On-the-Fly Multiparty Computation on the Cloud via Multikey Fully Homomorphic Encryption." STOC 2012. | DOI 10.1145/2213977.2214086 | ○ | §4.13 |
+| CDKS19 | H. Chen, W. Dai, M. Kim, Y. Song. "Efficient Multi-Key Homomorphic Encryption with Packed Ciphertexts with Application to Oblivious Neural Network Inference." ACM CCS 2019. | ePrint 2019/524 | ○ | §4.13 |
+
+### E.2 Encrypted linear algebra and polynomial approximation
+
+| Key | Reference | Identifier | Status | Used in |
+| --- | --- | --- | :---: | --- |
+| HS14 | S. Halevi, V. Shoup. "Algorithms in HElib." CRYPTO 2014. (The diagonal method for matrix-vector products = our method B.) | ePrint 2014/106 | ○ | §6.1, §7.2.1, §7.2.2 |
+| HS18 | S. Halevi, V. Shoup. "Faster Homomorphic Linear Transformations in HElib." CRYPTO 2018. (Hoisting; baby-step giant-step.) | ePrint 2018/244 | ○ | §7.2.5, §8.1, §8.3 |
+| GAZELLE18 | C. Juvekar, V. Vaikuntanathan, A. Chandrakasan. "GAZELLE: A Low Latency Framework for Secure Neural Network Inference." USENIX Security 2018. (HE packings for matrix-vector products; hybrid HE + garbled circuits.) | arXiv 1801.05507 | ○ | §4.11, §5.6, §7.2.1, §8.3 |
+| PS73 | M. S. Paterson, L. J. Stockmeyer. "On the Number of Nonscalar Multiplications Necessary to Evaluate Polynomials." SIAM J. Computing 2(1), 1973. (The basis of OpenFHE's `EvalChebyshevFunction` depth.) | DOI 10.1137/0202007 | ○ | §4.6, §8.1 |
+| CKKLL19 | J. H. Cheon, D. Kim, D. Kim, H. H. Lee, K. Lee. "Numerical Method for Comparison on Homomorphically Encrypted Numbers." ASIACRYPT 2019. (Goldschmidt-style inverse under HE.) | ePrint 2019/417 | ○ | §4.6 |
+| CKK20 | J. H. Cheon, D. Kim, D. Kim. "Efficient Homomorphic Comparison Methods with Optimal Complexity." ASIACRYPT 2020. (Homomorphic comparison and max.) | ePrint 2019/1234 | ○ | §4.6, §8.1 |
+| Fre79 | R. Freivalds. "Fast Probabilistic Algorithms." MFCS 1979, LNCS 74, pp. 57–69. (Randomized verification of matrix products.) | DOI 10.1007/3-540-09526-8_5 | ○ | §4.12 |
+
+### E.3 FHE libraries and GPU acceleration
+
+| Key | Reference | Identifier | Status | Used in |
+| --- | --- | --- | :---: | --- |
+| OpenFHE22 | A. Al Badawi et al. "OpenFHE: Open-Source Fully Homomorphic Encryption Library." WAHC 2022 (co-located with ACM CCS 2022). The software used here is `openfhe` 1.6.1.0.24.4 (Python wheel). | ePrint 2022/915 ; https://github.com/openfheorg/openfhe-python | ✔ | §0.2, §4.3, §4.6, §5.3 |
+| OpenFHE-perf | OpenFHE documentation, "Best Performance" (OpenMP parallelization of double-CRT operations over RNS limbs). | https://github.com/openfheorg/openfhe-development/blob/main/docs/static_docs/Best_Performance.md | ✔ | §7.3.4 |
+| HEonGPU24 | A. Ş. Özcan, E. Savaş. "HEonGPU: a GPU-based Fully Homomorphic Encryption Library 1.0." IACR ePrint 2024/1543. The software used here is `heongpu` 0.1.0. | ePrint 2024/1543 ; https://github.com/Alisah-Ozcan/HEonGPU | ✔ (title, ePrint) | §0.2 |
+| DESILO | DESILO Inc. "DESILO FHE library" documentation. The software used here is `desilofhe-cu132` 2.2.0. (Source for light plaintexts, `compact_level`, and log2(q) = 430 of the `max_level=3` preset.) | https://docs.desilo.ai/ ; https://pypi.org/project/desilofhe/ | ✔ (URLs) | §0.2 |
+| Liberate | DESILO. "Liberate.FHE" (open-source GPU FHE library). | https://github.com/Desilo/liberate-fhe | ○ | §7.4.1 |
+| FIDES25 | "FIDESlib: A Fully-Fledged Open-Source FHE Library for Efficient CKKS on GPUs." 2025 (IEEE proceedings version exists, IEEE Xplore doc. 11096404). Authors not checked: copy them from arXiv. | arXiv 2507.04775 | ✔ (title, ID) | §7.4.1 |
+| Phantom24 | H. Yang, S. Shen, W. Dai, L. Zhou, Z. Liu, Y. Zhao. "Phantom: A CUDA-Accelerated Word-Wise Homomorphic Encryption Library." IEEE Trans. Dependable and Secure Computing 21(5), 2024. | DOI 10.1109/TDSC.2024.3363900 ; ePrint 2023/049 | ✔ | §7.4.1 |
+| EasyFHE | Z. Ji et al. "EasyFHE" (GPU CKKS runtime; alpha). Suggested in `PLAN.md`, not used. | https://github.com/jizhuoran/EasyFHE | ○ | §7.4.1 |
+| Jung21 | W. Jung, S. Kim, J. H. Ahn, J. H. Cheon, Y. Lee. "Over 100x Faster Bootstrapping in Fully Homomorphic Encryption through Memory-centric Optimization with GPUs." IACR TCHES 2021(4). | ePrint 2021/508 | ○ | §7.4.1 |
+| SEAL | Microsoft SEAL (open-source HE library). `native/src/seal/serializable.h` documents that symmetric-key ciphertexts are seeded and about 50% smaller when serialized. | https://github.com/microsoft/SEAL | ✔ (quote) | §8.3 |
+
+### E.4 Private / secure transformer inference
+
+| Key | Reference | Identifier | Status | Used in |
+| --- | --- | --- | :---: | --- |
+| Odin26 | Y. Fan, Y. Chen, K. Ye, Z. Ji. "An Open-Source End-to-End FHE Implementation for Privacy-Preserving Llama 3 8B Inference." arXiv:2609.12378v3, October 2026. The system is named **Odin** in the current abstract. `PLAN.md` calls it "Themis". Reports 366.4 s and 58.9 GiB for Llama-3-8B with a 128-token input on one H100 80 GB, and 4.51× faster than THOR. | arXiv 2609.12378 ; DOI 10.48550/arXiv.2609.12378 | ✔ | §5.6, §9 |
+| THE-X22 | T. Chen, H. Bao, S. Huang, L. Dong, B. Jiao, D. Jiang, H. Zhou, J. Li, F. Wei. "THE-X: Privacy-Preserving Transformer Inference with Homomorphic Encryption." Findings of ACL 2022. | arXiv 2206.00216 ; ACL Anthology 2022.findings-acl.277 | ✔ | §5.6 |
+| NEXUS25 | J. Zhang et al. "Secure Transformer Inference Made Non-interactive." NDSS 2025. (Non-interactive FHE.) | ePrint 2024/136 | ✔ | §5.6 |
+| Iron22 | M. Hao, H. Li, H. Chen, P. Xing, G. Xu, T. Zhang. "Iron: Private Inference on Transformers." NeurIPS 2022. (HE + MPC.) Co-author list from memory. | https://proceedings.neurips.cc/paper_files/paper/2022/hash/64e2449d74f84e5b1a5c96ba7b3d308e-Abstract-Conference.html | ✔ (title, venue) | §4.11, §5.6 |
+| BOLT24 | Q. Pang, J. Zhu, H. Möllering, W. Zheng, T. Schneider. "BOLT: Privacy-Preserving, Accurate and Efficient Inference for Transformers." IEEE S&P 2024. (HE + MPC.) Co-author list from memory. | ePrint 2023/1893 | ✔ (title, venue, ePrint) | §4.11, §5.6, §8.3 |
+| BumbleBee25 | W.-j. Lu et al. "BumbleBee: Secure Two-party Inference Framework for Large Transformers." NDSS 2025. (HE + MPC.) The ePrint number was not confirmed, so use the NDSS page. | https://www.ndss-symposium.org/ndss-paper/bumblebee-secure-two-party-inference-framework-for-large-transformers/ | ✔ (title, venue) | §4.11, §5.6, §8.3 |
+
+### E.5 Attacks: model extraction and serving side channels
+
+| Key | Reference | Identifier | Status | Used in |
+| --- | --- | --- | :---: | --- |
+| Tramer16 | F. Tramèr, F. Zhang, A. Juels, M. K. Reiter, T. Ristenpart. "Stealing Machine Learning Models via Prediction APIs." USENIX Security 2016. | arXiv 1609.02943 | ✔ | §4.11 |
+| Carlini20 | N. Carlini, M. Jagielski, I. Mironov. "Cryptanalytic Extraction of Neural Network Models." CRYPTO 2020. | arXiv 2003.04884 | ✔ | §4.11 |
+| Carlini24 | N. Carlini et al. "Stealing Part of a Production Language Model." ICML 2024. (Recovers the embedding projection layer of production LLMs.) | arXiv 2403.06634 | ✔ | §4.11 |
+| Song24 | L. Song, Z. Pang, et al. "The Early Bird Catches the Leak: Unveiling Timing Side Channels in LLM Serving Systems." arXiv preprint, 2024. | arXiv 2409.20002 | ✔ | §4.7 |
+| Zheng24 | X. Zheng et al. "InputSnatch: Stealing Input in LLM Services via Timing Side-Channel Attacks." arXiv preprint, 2024. | arXiv 2411.18191 | ✔ | §4.7 |
+| Gu25 | C. Gu, X. L. Li, R. Kuditipudi, P. Liang, T. Hashimoto. "Auditing Prompt Caching in Language Model APIs." ICML 2025. Co-author list from memory. | arXiv 2502.07776 | ✔ (title, ID) | §4.7 |
+| SGX16 | V. Costan, S. Devadas. "Intel SGX Explained." IACR ePrint 2016/086. | ePrint 2016/086 | ○ | §5.6 |
+| Foreshadow18 | J. Van Bulck et al. "Foreshadow: Extracting the Keys to the Intel SGX Kingdom with Transient Out-of-Order Execution." USENIX Security 2018. | USENIX Sec '18 proceedings | ○ | §5.6 |
+| H100CC | NVIDIA. "NVIDIA H100 Tensor Core GPU Architecture" whitepaper (section on confidential computing), and NVIDIA Confidential Computing documentation. Treat its performance claims as vendor claims. | https://resources.nvidia.com/en-us-hopper-architecture/nvidia-h100-tensor-c ; https://docs.nvidia.com/confidential-computing/ | ✔ (URLs) | §5.6 |
+
+### E.6 LLM serving systems
+
+| Key | Reference | Identifier | Status | Used in |
+| --- | --- | --- | :---: | --- |
+| Orca22 | G.-I. Yu, J. S. Jeong, G.-W. Kim, S. Kim, B.-G. Chun. "Orca: A Distributed Serving System for Transformer-Based Generative Models." OSDI 2022. (Iteration-level / continuous batching.) | USENIX OSDI '22 proceedings | ○ | §3.2, §4.13, §5.5 |
+| vLLM23 | W. Kwon, Z. Li, S. Zhuang, Y. Sheng, L. Zheng, C. H. Yu, J. E. Gonzalez, H. Zhang, I. Stoica. "Efficient Memory Management for Large Language Model Serving with PagedAttention." SOSP 2023. | arXiv 2309.06180 | ○ | §3.2, §3.3, §4.7, §4.13, §5.5 |
+| SGLang24 | L. Zheng et al. "SGLang: Efficient Execution of Structured Language Model Programs." NeurIPS 2024. (RadixAttention prefix caching.) | arXiv 2312.07104 | ○ | §3.3, §4.7, §5.5 |
+| TGI | Hugging Face. "Text Generation Inference" (serving software). | https://github.com/huggingface/text-generation-inference | ○ | §3.2 |
+| FA22 | T. Dao, D. Y. Fu, S. Ermon, A. Rudra, C. Ré. "FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness." NeurIPS 2022. | arXiv 2205.14135 | ○ | §3.3, §5.5 |
+| SpecDec23 | Y. Leviathan, M. Kalman, Y. Matias. "Fast Inference from Transformers via Speculative Decoding." ICML 2023. | arXiv 2211.17192 | ○ | §5.5 |
+| Megatron19 | M. Shoeybi, M. Patwary, R. Puri, P. LeGresley, J. Casper, B. Catanzaro. "Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism." arXiv 2019. | arXiv 1909.08053 | ○ | §5.5 |
+| DistServe24 | Y. Zhong et al. "DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving." OSDI 2024. | arXiv 2401.09670 | ○ | §5.5 |
+| LLMint8 | T. Dettmers, M. Lewis, Y. Belkada, L. Zettlemoyer. "LLM.int8(): 8-bit Matrix Multiplication for Transformers at Scale." NeurIPS 2022. | arXiv 2208.07339 | ○ | §5.5 |
+| GPTQ | E. Frantar, S. Ashkboos, T. Hoefler, D. Alistarh. "GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers." ICLR 2023. | arXiv 2210.17323 | ○ | §5.5 |
+| TLS13 | E. Rescorla. "The Transport Layer Security (TLS) Protocol Version 1.3." RFC 8446, IETF, 2018. | RFC 8446 | ○ | §3.2 |
+
+### E.7 Models and ML building blocks
+
+| Key | Reference | Identifier | Status | Used in |
+| --- | --- | --- | :---: | --- |
+| TinyStories23 | R. Eldan, Y. Li. "TinyStories: How Small Can Language Models Be and Still Speak Coherent English?" arXiv 2023. Checkpoints used: `roneneldan/TinyStories-{1M,3M,8M,33M}` on Hugging Face. | arXiv 2305.07759 | ○ | §1 |
+| GPTNeo21 | S. Black, L. Gao, P. Wang, C. Leahy, S. Biderman. "GPT-Neo: Large Scale Autoregressive Language Modeling with Mesh-Tensorflow." Zenodo, 2021. | DOI 10.5281/zenodo.5297715 | ○ | §1 |
+| HF20 | T. Wolf et al. "Transformers: State-of-the-Art Natural Language Processing." EMNLP 2020: System Demonstrations. The software used here is `transformers` 5.23.0. | arXiv 1910.03771 | ○ | §0.2, §3.1 |
+| GELU16 | D. Hendrycks, K. Gimpel. "Gaussian Error Linear Units (GELUs)." arXiv 2016. | arXiv 1606.08415 | ○ | §4.6 |
+| LN16 | J. L. Ba, J. R. Kiros, G. E. Hinton. "Layer Normalization." arXiv 2016. | arXiv 1607.06450 | ○ | §4.6 |
+| Llama3 | A. Grattafiori et al. (Llama Team, AI @ Meta). "The Llama 3 Herd of Models." arXiv 2024. | arXiv 2407.21783 | ○ | §2.4 |
+| Llama3-cfg | Meta. `Meta-Llama-3-8B` `config.json` on Hugging Face (`tie_word_embeddings: false`, `vocab_size: 128256`, `hidden_size: 4096`). The official repository is gated; the values were checked on a public mirror. | https://huggingface.co/meta-llama/Meta-Llama-3-8B/blob/main/config.json | ✔ (values) | §2.4, §7.5.2 |
+| LFM25 | Liquid AI. `LiquidAI/LFM2.5-350M` model card and `config.json` (revision `9921cd4d82c0e3986887aa4b376f9446729ef8a3` was used in Phase 4(b)). | https://huggingface.co/LiquidAI/LFM2.5-350M | ○ | §5.5 |
+
+### E.8 Notes on accuracy of the cited claims
+
+- **HE standard bounds (HES18).** The values 218 (N = 2^13) and 438 (N = 2^14) are the 128-bit *classical* bounds, and they were checked. The draft does not give the post-quantum bounds. If the final report needs them, take them from the standard's tables.
+- **"OpenFHE refuses non-compliant parameters" (§4.3)** is from memory. Before stating it, check OpenFHE's parameter-generation code or docs, or soften the claim to "OpenFHE selects parameters for the requested security level."
+- **Odin26 vs `PLAN.md`.** `PLAN.md` calls the system "Themis" and cites arXiv 2609.12378v3. The current arXiv abstract calls it "Odin". Use the arXiv title and the name Odin. A separate THEMIS paper on encrypted transformer inference also appears to exist (IACR ePrint 2026/2264, seen only in a search snippet, not checked). Do not confuse the two.
+- **BumbleBee25 ePrint number** was not confirmed. Cite NDSS 2025.
+- **FIDES25 authors** were not checked. Copy them from the arXiv page.
+- **The DESILO preset value log2(q) = 430** comes from DESILO's documentation, as recorded in `results/gpu_*.md`. It was not checked again here.
