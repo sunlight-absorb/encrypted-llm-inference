@@ -3,7 +3,6 @@
 A language model continues a story without giving the server the words. The client holds the secret key and streams the text. The server evaluates the linear layers with plaintext weights on CKKS ciphertexts. The default model is TinyStories, and the default backend is OpenFHE on the CPU. GPU backends are optional.
 
 - **Usage and code layout:** this file and [`docs/`](docs/README.md).
-- **Report** (design decisions, measurements, analysis, limitations): [`report/`](report/README.md).
 
 ## Install
 
@@ -46,7 +45,7 @@ Example with a GPU backend, a split policy and compaction:
 uv run --locked python demo.py --backend gpu --model roneneldan/TinyStories-3M --split no_lm_head --fuse-qkv --compact
 ```
 
-## Calibrate, check and benchmark
+## Calibrate and check
 
 On a new machine, run the Phase 0 calibration first. It measures local operation costs and writes the selected model to `RESULTS.md`. After you change the selection, run the equivalence checks again.
 
@@ -54,7 +53,6 @@ On a new machine, run the Phase 0 calibration first. It measures local operation
 uv run --locked python scripts/phase0_smoke.py
 uv run --locked python scripts/compare.py --backend mock
 uv run --locked python scripts/compare.py --backend openfhe
-uv run --locked python scripts/write_results.py
 ```
 
 For all scripts and the files they write, see [docs/scripts.md](docs/scripts.md).
@@ -66,7 +64,3 @@ uv run --locked pytest -q tests
 ```
 
 The GPU tests skip when the GPU libraries or a CUDA device are missing.
-
-## Presentation
-
-[Slide text and recording checklist](report/slides.md). [Build plan and gate definitions](PLAN.md).

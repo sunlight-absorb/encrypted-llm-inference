@@ -1,6 +1,6 @@
 # GPU backends
 
-Two CUDA backends implement the same `Backend` protocol as OpenFHE. Measurements and the design discussion are in [`../report/gpu.md`](../report/gpu.md).
+Two CUDA backends implement the same `Backend` protocol as OpenFHE.
 
 | Backend name | Library | Class | Parameters |
 | --- | --- | --- | --- |
@@ -20,18 +20,15 @@ The `gpu` extra installs both libraries. Torch stays the CPU wheel. You need a C
 ```sh
 uv run --locked python demo.py --backend gpu --model roneneldan/TinyStories-1M --max-new-tokens 5
 uv run --locked python scripts/compare.py --backend gpu --model roneneldan/TinyStories-1M --no-write
-uv run --locked --extra gpu python scripts/bench_gpu.py --model 1M
-uv run --locked --extra gpu python scripts/bench_gpu.py --model 3M
 ```
 
 - `--no-write` stops `compare.py` from changing `RESULTS.md`.
-- `bench_gpu.py` writes `results/gpu_<model>.md` and `results/gpu_<model>.json`. Its variants are `openfhe`, `gpu`, `gpu-eager`, `gpu-desilo` and `desilo-port`. Each variant runs in its own child process. `--only VARIANT ...` reruns some variants and keeps the stored data for the others. `--tokens` and `--cpu-tokens` set the number of generated tokens.
 - The GPU cases in `tests/test_matvec.py` skip when the library or a CUDA device is missing.
 
 ## Implementation notes (HEonGPU)
 
 - `encode` copies the weights. A plaintext is valid for one depth and one scale. A plaintext for another depth or scale is encoded on first use and cached on the device.
-- **Lazy rescale.** `mul_plain` does not rescale. The client decrypts a sum at scale 2^80. `create(lazy_rescale=False)` gives the eager variant (`gpu-eager` in `bench_gpu.py`).
+- **Lazy rescale.** `mul_plain` does not rescale. The client decrypts a sum at scale 2^80. `create(lazy_rescale=False)` gives the eager variant.
 - `rotate` rescales its input in place if needed, because HEonGPU rejects a rotation of an unrescaled ciphertext. The value does not change.
 - `add` rescales an operand in place when the other operand is already rescaled.
 - `add_plain` encodes the bias for the scale and depth of the ciphertext.
@@ -43,7 +40,7 @@ A method-A output ciphertext holds only `8192 / d_pad` useful values. Compaction
 
 Turn it on with one of:
 
-- `--compact` in `demo.py`, `scripts/compare.py` and `scripts/bench_split.py`;
+- `--compact` in `demo.py` and `scripts/compare.py`;
 - `build_runtime(..., compact_outputs=True)`;
 - `Server(backend, compact_outputs=True)` together with `Backend.create(compact_outputs=True)`.
 
@@ -59,11 +56,3 @@ How it works in the code (`fhe/matvec.py`):
 The client reads chunk `c` from ciphertext `c // d_pad`, at offset `c % d_pad` with stride `d_pad`. `LayerSpec.compact` and `LayerSpec.n_outputs` describe the layout, and `unpack_output` reads it. Method-B layers (such as `lm_head`) and layers with `d_pad = 1` are not compacted.
 
 After compaction no level is left. A server-side operation after a compacted layer would need more depth.
-
-To regenerate the compaction tables:
-
-```sh
-uv run --locked --extra gpu python scripts/bench_split.py --backend gpu --model roneneldan/TinyStories-8M \
-    --policies all,all+fuse_qkv,no_lm_head+fuse_qkv --tokens 10 --out-dir results/compaction [--compact]
-uv run --locked python scripts/compaction_report.py
-```

@@ -23,8 +23,7 @@ Client and server are two Python objects in one process. There is no network.
 | `model/selection.py` | Reads the model selected by the Phase 0 calibration in `RESULTS.md`. |
 | `model/split_view.py`, `model/compare_view.py` | Terminal panels for `--server-view` and `--compare`. |
 | `verify/` | Verification suite. See [verification.md](verification.md). |
-| `experiments/` | Stand-alone CKKS experiments. See [experiments.md](experiments.md). |
-| `scripts/` | Calibration, gates and benchmarks. See [scripts.md](scripts.md). |
+| `scripts/` | Calibration, equivalence checks and verification. See [scripts.md](scripts.md). |
 | `tests/` | `pytest` tests. |
 
 ## Using the `fhe` package directly

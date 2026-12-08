@@ -1,6 +1,6 @@
 # Verification suite
 
-The verification suite checks that the encrypted pipeline generates the same tokens as two independent plaintext implementations. The method, the acceptance criteria and the results are in [`../report/verification.md`](../report/verification.md).
+The verification suite checks that the encrypted pipeline generates the same tokens as two independent plaintext implementations.
 
 ## Run
 
