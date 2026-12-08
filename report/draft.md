@@ -29,6 +29,8 @@ Every number has one of these tags, or names its source file directly.
 ### 0.3 Noise caveat for timings
 
 - Some runs (`results/ckks_analysis.md`, `results/server_nonlinear.md`, `results/verification_*`) were taken while other agents loaded the CPU, with load averages up to about 26 on 16 logical CPUs. Their absolute times are inflated by 2 to 20 times. Their operation counts, depths, sizes and errors are deterministic and remain valid.
+
+> **[Review correction — §0.3]:** The 2–20× CPU-load inflation in `results/verification_*` applies to the **OpenFHE** verification runs (`results/verification_openfhe_*.md`), not to the GPU verification runs (`results/verification_gpu_*.md`). The GPU verification runs were collected later and match the idle GPU benchmarks (`0.037 s` for 1M, `0.096 s` for 3M, `0.364 s` for 8M).
 - The headline performance runs were taken serially on an idle machine: `RESULTS.md` Phase 3; `results/gpu_*.md` (load 1.3 to 2.7); `results/split_*`; `results/compaction/*` (load below 1.5).
 - One CPU run at load average 21 measured 31 s/token for 3M. It was discarded and measured again (`report/gpu.md`, "What did not work").
 
@@ -59,6 +61,13 @@ Every number has one of these tags, or names its source file directly.
 - HEonGPU is 63× (1M) to 69× (3M) faster than OpenFHE per warm token [M]. DESILO is about 9× faster [M].
 - Slowdown against plaintext CPU inference [D]: about 1,850× (1M) and 3,100× (3M) on the CPU; 29× (1M), 53× (3M), 107× (8M) and 185–199× (33M) with HEonGPU.
 
+> **[Review correction — §1 speed table & ratios]:**
+> - **Source / value mismatch (1M HEonGPU):** `results/gpu_1M.md` measures `0.0380 s` (`0.038 s`), not `0.037 s`; `0.037 s` comes from `results/split_gpu_1M.md` (not listed in the Source column; likewise 3M plaintext `0.0018 s` is from `results/split_gpu_3M.md`).
+> - **4-thread vs 8-thread OpenFHE comparison:** The `63×` (1M), `69×` (3M), and `~9×` (DESILO) speedups are against the **4-thread** OpenFHE runs in `bench_gpu.py` (`2.41 s` / `6.62 s`). Against the **8-thread** idle OpenFHE runs (`2.17 s` in `split_openfhe_1M.md`, `5.94 s` in `RESULTS.md` Phase 3), HEonGPU is **57–59×** (1M) and **62×** (3M), and DESILO is **8.1–8.3×**.
+> - **Inconsistent CPU slowdown pair:** `1,850×` for 1M uses 4-thread OpenFHE (`2.4106 / 0.0013`), whereas `3,100×` for 3M uses 8-thread OpenFHE (`5.939 / 0.001897 = 3,131×`). On a consistent 8-thread basis, 1M is **~1,670×** (`2.170 / 0.0013`, matching §5.6's "about 1,700×"); on a 4-thread basis, 3M is **~3,680×** (`6.624 / 0.0018`).
+> - **33M slowdown (`185–199×`):** The table above shows only `no_lm_head+fuse_qkv` (`1.849 / 0.0100 = 185×` uncompacted; `1.861 / 0.0097 = 192×` compacted). The `199×` upper bound comes from `all+fuse_qkv+compact` (`1.926 / 0.0097`), while uncompacted `all+fuse_qkv` (`2.488 / 0.0100`) is **249×**.
+> - **OpenFHE max logit error (previous paragraph):** `4.3e-5` is specifically Gate 2 on 3M; across all OpenFHE verification runs, max `|enc − HF|` reached **`6.4e-5`** (`results/verification_openfhe_1M.md`) and **`4.8e-5`** (`results/verification_openfhe_3M.md`).
+
 **The bottleneck moves.** On the CPU, the server's rotations dominate the time. On the GPU, server compute becomes small, and the ciphertext traffic dominates. TinyStories-8M downloads 610.5 MB and uploads 51.4 MB per token [M/D, OpenFHE-equivalent sizes]. Output compaction (an engineering change in this project) reduces the download to 30.7 MB per token, at about 1% extra GPU compute. The modeled WAN latency (30 ms RTT, 100 Mbit/s) falls from 54.8 s to 8.4 s per token for 8M [E]. With QKV fusion and `lm_head` on the client, it falls to 6.0 s [E].
 
 **Engineering decisions that mattered most** (details in §7):
@@ -69,6 +78,8 @@ Every number has one of these tags, or names its source file directly.
 4. The KV cache and attention stay on the client. The server's cost per token is therefore independent of the context length.
 5. `logits_to_keep=1`: prefill projects only the last prompt position onto the vocabulary.
 6. GPU backends: HEonGPU with lazy rescaling (16–20% per token), and plaintexts cached on the device (7× per multiply).
+
+> **[Review correction — §1 item 6]:** From the current `results/gpu_1M.md` and `results/gpu_3M.md` (and §7.4.2), lazy rescaling cuts per-token latency by **13–14%** (**1.15–1.17×** speedup: `0.0444 → 0.0380 s` on 1M, `0.1103 → 0.0956 s` on 3M), not `16–20%` (which was a stale throughput figure from an earlier `report/gpu.md` run).
 7. QKV fusion: 49 → 33 round trips per token and 33% less upload, with identical outputs.
 8. `no_lm_head` split for weight-tied models: this removes the most expensive single call (about 40% of 1M server compute) at no privacy cost, because the client already holds the tied embedding.
 9. Output compaction: the download falls by 1.8× (1M) to 177× (33M).
@@ -126,6 +137,8 @@ Defined in `fhe/context.py`. They are the same for OpenFHE and HEonGPU. DESILO u
 | Relinearization key | **None** | No ct × ct products in the deployed path |
 | DESILO | N = 2^14, `max_level=3`, log2(q) = 430 (DESILO documentation), no scale control | Not an equal-parameter comparison |
 
+> **[Review correction — §2.3 rotation keys]:** `fhe/context.py::rotation_shifts(8192, right=True)` returns a 26-element list (`1..4096` and `-1..-4096`), but `+4096 ≡ −4096 (mod 8192)` map to the same cyclic shift. OpenFHE deduplicates them to **25 distinct automorphism keys** (and `fhe/desilo_backend.py` overwrites key `4096` in its `{shift % slots: ...}` dict, storing 25 keys).
+
 Measured ciphertext sizes (OpenFHE binary serialization) [M] `results/ckks_analysis.md` §2:
 
 | State | Level | Bytes |
@@ -150,6 +163,10 @@ Configs read from the Hugging Face cache. Parameter counts are [D] from the shap
 
 - `lm_head.weight` is the same tensor as `transformer.wte.weight`. This was verified with `data_ptr()` equality for 1M and 3M (`report/split.md`). For 8M and 33M the config does not untie them, so they are assumed tied.
 - **Observation for the report [D]:** in TinyStories, the client must hold the embedding table, and the embedding table is the *majority* of the parameters (89% for 1M, 59% for 33M). The secret that the encrypted design protects for the model owner is only the block-linear weights. For large modern LLMs the embedding share is much smaller. Example: Llama-3-8B has `vocab_size` 128,256 and `hidden_size` 4,096, so its input embedding is about 525M of about 8.0B parameters (about 6.5%) [B/D; cite: Llama3, Llama3-cfg]. So this observation is specific to small-vocabulary-heavy models.
+
+> **[Review correction — §2.4]:**
+> - **8M and 33M weight tying verified:** Loading all four cached checkpoints directly confirms `lm_head.weight.data_ptr() == transformer.wte.weight.data_ptr()` for **1M, 3M, 8M, and 33M** (`tie_word_embeddings=True` in all four).
+> - **Embedding share wording:** `89%` (`89.4%`) for 1M and `59%` (`58.6%`) for 33M are **`wte + wpe`** combined (token + positional embeddings), not `wte` alone (`wte` alone is **85.9%** for 1M and **56.3%** for 33M).
 
 ### 2.5 Per-layer packing selected by the cost model
 
@@ -184,6 +201,8 @@ Per-token totals under policy `all` [M]:
 | 33M (`all+fuse_qkv`) | 38,907 | 14,336 | 17 | 3,083 | 16,260 |
 
 Note: 33M is the only model where the cost model picks method B for a *block* layer (`c_fc`): 1,023 rotations instead of 3,840. It is a first sign that the method choice matters more as models grow (§7.2.4).
+
+> **[Review correction — §2.5 cross-reference]:** `§7.2.4` is "Method B loop order"; this should point to **§7.2.2 / §7.2.3** (method B and the cost model).
 
 
 ---
@@ -276,12 +295,16 @@ Each subsection has the same structure: what a standard server does, what this s
 - **Cost:** The client stores `wte`: 12.9 MB (1M), 25.7 MB (3M), 51.5 MB (8M), 154.4 MB (33M) in float32 [D: 50,257 × hidden × 4 B], plus `wpe` and the tokenizer.
 - **Side effect on model privacy:** The client now holds the embedding table and all LayerNorm parameters. For TinyStories this is the majority of the model's parameters (§2.4). Because `lm_head` is tied to `wte`, the client also holds the `lm_head` weights in effect. This is why the `no_lm_head` policy costs no privacy for TinyStories (§7.4.2).
 
+> **[Review correction — §4.2 cross-reference]:** `§7.4.2` is HEonGPU lazy rescaling; `no_lm_head` is **§7.5.2**.
+
 ### 4.3 Activations become CKKS ciphertexts
 
 - **Standard:** float32 or bf16 tensors. A 128-value activation is 512 bytes in float32.
 - **This system:** Each activation vector (one position, one layer input) is packed into the 8,192 slots of one CKKS ciphertext. The ciphertext is a pair of polynomials of degree < 2^14 with 4 RNS limbs: 1,049,681 bytes, whether it holds 1 value or 8,192 [M]. Expansion against float32 [D]: 4,100× (hidden 64), 2,050× (128), 1,025× (256), 342× (768).
 - **Security contribution:**
   - **Confidentiality under RLWE.** CKKS is IND-CPA secure under the Ring-LWE assumption [B; cite: CKKS17, LPR10]. IND-CPA is the right notion here *only* because decryptions are never shown to the server. See §5.2 and [cite: LM21]. Without the secret key, ciphertexts of different activations are computationally indistinguishable. The parameters are set at `HEStd_128_classic`, and OpenFHE builds the context only if the modulus fits that security level [B; cite: HES18, OpenFHE22. Checked online: the HE standard's 128-bit classical bound is log Q ≤ 438 bits for N = 2^14 and ≤ 218 bits for N = 2^13. Not checked: the claim that OpenFHE refuses a ring dimension that is too small for the chosen security level. Verify it in the OpenFHE source/docs before stating it.].
+
+> **[Review correction — §4.3 OpenFHE check resolved]:** Verified directly against the installed `openfhe` 1.6.1.0.24.4: `GenCryptoContext` **does** refuse a ring dimension that violates the requested security level. Calling it with `N = 8192`, `HEStd_128_classic`, `SCALE_BITS = 40`, `FIRST_MOD_BITS = 60`, and `DEPTH = 2` (or even `DEPTH = 1`) raises `RuntimeError` in `ParamsGenCKKSRNSInternal()`: *"The specified ring dimension (8192) does not comply with HE standards recommendation (16384)."*
   - **Randomized encryption.** Every call encrypts with fresh randomness. The same activation encrypted twice gives unrelated ciphertexts. The server cannot tell whether two positions carry equal vectors. The `--server-view` panel shows a different SHA-256 for every received ciphertext.
   - **Constant size.** Every uploaded ciphertext is the same size, and every output chunk of a layer is the same size. Sizes do not leak values.
 - **Cost:** Bandwidth (§7.6), memory, and approximate arithmetic (§4.10).
@@ -315,6 +338,11 @@ Each subsection has the same structure: what a standard server does, what this s
   | Softmax (exp + Goldschmidt reciprocal [cite: CKKLL19]) | 15 | 2^16 | 346–623 MB | 1.5–2.6 s for one head. **Breaks** on block 2, because unscaled scores reach −216 and a homomorphic max [cite: CKK20] would need bootstrapping. |
   | q·Kᵀ (ct × ct) | 1–2 | 2^14 | 2.6–12.6 MB | Possible and accurate (about 1e-8). It saves no round trip, because softmax must follow on the client. |
 
+> **[Review correction — §4.6 table & cost bullet]:**
+> - **Fused MLP row mixes degree-7 and degree-15–31 numbers:** From `results/server_nonlinear.md` Exp. 2, depth 7 (degree 7, 321 MB keys) took **`470.4 ms`** (`5.10×` slower than `92.3 ms`, break-even RTT **`378 ms`**), whereas `523–717 ms` and break-even RTT `430–625 ms` are for **degrees 15–31** (depths 8–9, 374–401 MB keys, **`5.7–7.8×`** slower).
+> - **Softmax timing caveat missing:** The `1.5–2.6 s` per-head softmax timing comes from the **heavily loaded CPU** (`--exp all`, load ~26), unlike the quiet-CPU numbers cited for Fused MLP in the row above.
+> - **Calls vs round trips (Cost bullet below):** With QKV fusion, the number of encrypted linear calls (`layer_calls`) stays **49**, while `round_trips` drops to **33** (for 8-block models; 33M has 25 calls / 17 round trips under `all+fuse_qkv`).
+
 - **Security contribution:**
   - *Positive for the user:* no user data ever needs a server-side nonlinear evaluation. Range failures (an activation outside the fitted interval) cannot corrupt the output silently, because the client computes exact nonlinear functions in floating point.
   - *Noise reset:* the client decrypts and re-encrypts at every layer, so every server call starts with a fresh ciphertext. The noise never accumulates across layers, and no bootstrapping is needed. Correctness does not depend on the depth of the network.
@@ -337,6 +365,8 @@ Each subsection has the same structure: what a standard server does, what this s
 - **This system:** `lm_head` returns encrypted logits: 7 dense ciphertexts of 8,192 slots that cover 50,257 values (method B). The client decrypts them and takes the argmax. Under `no_lm_head`, the client computes the logits itself.
 - **Security contribution:** **Output privacy.** The generated story is as private as the prompt. A standard server always knows its outputs.
 - **Detail:** `stream_tokens` passes `logits_to_keep=1`, so prefill projects only the last prompt position onto the vocabulary (§7.3.5). This changes the cost, not the privacy.
+
+> **[Review correction — §4.8 cross-reference]:** `§7.3.5` is the mock backend; `logits_to_keep=1` is **§7.3.3**.
 
 ### 4.9 Metadata that the server still learns
 
@@ -387,6 +417,10 @@ From that, the server can infer:
 - **Standard:** The user trusts the provider to run the advertised model.
 - **This system:** The server is semi-honest. A malicious server could return `Enc(W'x)` for a cheaper W' or a targeted bias, and the client would not notice. The CKKS layer adds no integrity. Two proofs of concept exist (`verify/integrity.py`, tested on the mock backend):
   - `FreivaldsCommitment` (Freivalds' randomized check [cite: Fre79]): in a trusted setup, the model owner publishes `U = R·W`, `v = R·b` for k secret Rademacher probes R. The client checks `‖R·ŷ − (U·x + v)‖∞ ≤ τ`. For 3M with k = 8: about 93 KB of client state and about 0.66 M flops per token, against 5.9 s per token of encrypted inference [E]. It catches any tampering while R stays secret.
+
+> **[Review correction — §4.12 Freivalds arithmetic error]:** The `93 KB` and `0.66 M flops` figures (inherited from `report/verification.md` §6, which assumed `∑(d_out + d_in) ≈ 82,900`) are incorrect for TinyStories-3M. Across all 49 `nn.Linear` layers of 3M (`32 × 128×128`, `8 × 512×128`, `8 × 128×512`, `1 × 50257×128`), `∑ d_in = 9,344`, `∑ d_out = 59,473`, and `∑(d_out + d_in) = 68,817`. For `k = 8` in `float64` (as in `verify/integrity.py`, where `R` is normalized by `1/√d_out`):
+> - Storing `(U, v)` takes `(8 × 9,344 + 8 × 49) × 8 = 601,152 B` ≈ **601 KB (587 KiB)** — **~6.5× larger** than `93 KB` (and `verify/integrity.py` currently retains `self.R` in RAM too, which would be `~4.4 MB` unless regenerated from a seed).
+> - Client compute is `8 × 68,817 = 550,536` multiply-adds ≈ **0.55 M MACs (~1.10 M FLOPs)**, not `0.66 M flops`.
   - `ChallengeQueryVerifier`: the client mixes in known-answer queries. IND-CPA makes them indistinguishable from real queries. With rate p, the server overhead is (1 + p), and persistent cheating is caught with probability 1 − (1 − p)^m over m queries.
   - Tests: honest outputs pass with residual below 1e-10. A 0.05 single-logit shift, a zeroed response, or a server that scales outputs by 0.95 is rejected.
 - **Security contribution:** The design makes integrity *checkable* without the client holding W. A plaintext standard server could offer the same Freivalds check, so this is not unique to FHE.
@@ -402,6 +436,8 @@ From that, the server can infer:
 
 - **Standard:** A TLS handshake, then small requests (prompt bytes) and small responses (token text).
 - **This system:** Before the first token, the client sends the public key and the evaluation keys: 13 power-of-two rotation keys at about 2.09 MB each, so about 27 MB at N = 2^14 and depth 2 [E: estimate from `results/server_nonlinear.md`]. That doubles to about 54 MB with the right-rotation keys for compaction [D]. DESILO rotation keys are about 7.9 MB each, about 103 MB for 13 keys [D]. Then, per token, 51.4 MB up and 55.9 MB (1M) to 610.5 MB (8M) down without compaction [M/D].
+
+> **[Review correction — §4.14 OpenFHE key sizes]:** The `27 MB / 54 MB` estimate (`~2.09 MB/key`) underestimates the true OpenFHE serialized size by ~1.5×. Directly measuring `fhe/context.py::make_context()` with `openfhe.Serialize(..., BINARY)` and `SerializeEvalAutomorphismKeyString(BINARY, tag)` gives: public key = **`1.05 MB`** (`1,049,637 B`), 13 rotation keys = **`40.91 MB`** (`40,908,015 B`, ~3.15 MB/key, matching `results/server_nonlinear.md` Exp. 3a's 12.59 MB for 4 depth-2 keys), and with compaction = **`78.67 MB`** (`78,668,127 B`, 25 distinct keys because `+4096 ≡ −4096 mod 8192`). This correction also applies to §7.2.5 and §7.5.3.
 - **Note:** TLS is still needed for authentication and transport integrity. CKKS replaces TLS's role only for confidentiality *against the server*.
 
 ### 4.15 Summary matrix: difference → security property
@@ -475,6 +511,11 @@ Results [M]:
 
 - The tightest near-tie: `"One day, Ben found"` on 3M, gap 0.0192. The error was still below 0.0028 of the half-gap on mock and below 0.0088 on HEonGPU.
 - Layer trace: error grows about 10× over 8 blocks (1.5e-7 → 2.5e-6 relative L2 on OpenFHE 1M), then drops in relative terms after `ln_f`. Method B (`lm_head`) is no worse than method A.
+
+> **[Review correction — §5.4]:**
+> - On `"One day, Ben found"` (3M, HEonGPU), `max_margin_ratio` is **`8.818e-03`** (`0.008818`), which is slightly *above* `0.0088` (say "about `0.0088`" or "below `0.0089`").
+> - Propagated L2 relative error growth over 8 blocks (`h.0.q_proj → h.7.c_proj`) is ~6.7–16.5× on OpenFHE/Mock (`1.52e-7 → 2.52e-6` = 16.5× on OpenFHE 1M), but **~58× on HEonGPU 1M** (`1.71e-7 → 9.94e-6`, dropping to `3.81e-6` at `lm_head`).
+> - Item 4 ("all 49 `nn.Linear` modules") applies to the 8-block models (1M/3M/8M); `verify_model_swap` checks all reference `nn.Linear` modules dynamically (25 for 4-block 33M).
 - A negative test injects a perturbation larger than the gap into one layer. The verifier rejects it, and the isolated trace finds the faulty layer. A *constant* offset injected mid-network is largely removed by the next LayerNorm's mean subtraction.
 - **Limit:** the verifier must hold the plaintext weights. A real client of a proprietary model could not run it. It is an audit tool for the model owner or a third party.
 
@@ -497,6 +538,10 @@ Results [M]:
 | Keeping weights resident in HBM | Same idea: device-cached encoded plaintexts | About 22× expansion, so device memory runs out sooner (§7.7). |
 | Request logging, observability, debugging | Only ciphertexts and metadata on the server | Debugging needs client-side tools: the mock backend, `verify/trace.py`. |
 | Model architecture choice for speed | Different trade-offs | The server cost is only the linear layers. Attention vs convolution hardly matters to the server, because mixing runs on the client. In the LFM2.5-350M [cite: LFM25] probe, one convolution block and one attention block both spent about 43 s of 50–54 s in their feed-forward layers [M] `RESULTS.md` Phase 4(b). |
+
+> **[Review correction — §5.5]:**
+> - **Cross-reference ("Weight quantization" row):** DESILO "light plaintexts" is **§7.4.5**, not `§7.4.4` (which is the HEonGPU plaintext cache).
+> - **Prefill rotations ("Batched prefill" row):** `479/958/1,916/3,832` are the counts *without* `logits_to_keep=1`; with `logits_to_keep=1` (as `stream_tokens` uses), rotations are `479/895/1,727/3,391` (`416·T + 63`).
 
 ### 5.6 Alternatives for the same goal (for the discussion section)
 
@@ -537,6 +582,8 @@ HEonGPU speedup over OpenFHE (4 threads) [M]: encode 34×, encrypt 34×, decrypt
 
 **Why a rotation is expensive [M + B; cite: GHS12, HS14, HK20, KPZ21].** A rotation applies a Galois automorphism to the ciphertext polynomials. That step is cheap: a permutation of coefficients. The result is then encrypted under a permuted secret key, so a *key-switching* step with the rotation key brings it back. Key switching needs extra NTTs and an inner product with the key, and it works on extended moduli (hybrid key switching) [B; cite: HK20, KPZ21]. A plaintext multiply is a slot-wise product on each limb. Measured ratio rotate/`mul_plain`: 1.9 (Phase 0) to 2.1 on the CPU, and **8.6 on HEonGPU** (0.0501/0.0058) [D]. On the GPU a multiply is so cheap (5.8 µs, about the same as an add) that it is limited by kernel-launch and Python overhead, not arithmetic.
 
+> **[Review correction — §6.1 rotate/`mul_plain` ratio]:** In the `bench_gpu` (4-thread) column of the §6.1 table immediately above, the OpenFHE CPU ratio is `2.666 / 1.103 =` **`2.4`** (`2.3` in `results/gpu_3M.md`), not `2.1` (`2.1` came from `results/ckks_analysis.md` §5: `2.22 / 1.07`). So the measured CPU range across tables is **1.9 to 2.4**.
+
 At the deeper parameters a server-side nonlinear step would need (N = 2^15, depth 8): rotate 11.06 ms, `mul_plain` 4.52 ms, ct × ct + relinearize 16.74 ms, fresh ciphertext 5,244,701 B. That is about 4.2–5× the deployed parameters' cost [M, loaded CPU] (`results/ckks_analysis.md` §5).
 
 ### 6.2 Operation-count formulas
@@ -553,6 +600,10 @@ At the deeper parameters a server-side nonlinear step would need (N = 2^15, dept
 | Output slots used | 1 of every `d_pad` | contiguous |
 | Ciphertexts downloaded | `chunks` | `chunks` |
 | Compaction adds (method A only) | +`chunks − groups` rotations, +`chunks` `mul_plain` (mask), downloads → `ceil(chunks / d_pad)` | not applied |
+
+> **[Review correction — §6.2 formulas]:**
+> - Biases are added only for biased layers (`out_proj`, `c_fc`, `c_proj` in GPT-Neo); `q_proj`, `k_proj`, `v_proj`, and `lm_head` have `bias=None` (`+0` bias plaintexts).
+> - Compaction requires `method == "A"` **and `d_pad > 1`** (`fhe/matvec.py::pack_linear`), adds **1 mask plaintext** per compacted layer, and adds `+(chunks − groups)` ciphertext-ciphertext merges in `_compact` while removing `(chunks − groups)` bias `add_plain` calls on biased layers (net `counters['add']` delta is `0` for biased layers and `+(chunks − groups)` for unbiased layers; see `tests/test_matvec.py::assert_evaluation_counts`).
 
 Per-token server time model (Phase 0) [E]: `Σ_layers (rotations × ROT_MS + mul_plain × MULT_MS)`, with ROT_MS = 2.1373 ms and MULT_MS = 1.1188 ms. Encryption, decryption, bias adds and client work are excluded.
 
@@ -615,6 +666,8 @@ Measured time to first token (4-token prompt "Once upon a time") [M]:
 
 TTFT ≈ T × the warm per-token time. This is a direct consequence of one ciphertext per position (§8.1).
 
+> **[Review correction — §6.4 TTFT table]:** `3M OpenFHE (bench_gpu)`, `1M HEonGPU (0.153 s)`, and `3M HEonGPU (0.390 s)` were also measured **before** `logits_to_keep=1` (commit `548b6ec` vs `269e5b4`). After `logits_to_keep=1` (`results/compaction/`), 4-token prefill dropped to `0.136 s` (`3.7×`) on 1M HEonGPU, `0.360 s` (`3.8×`) on 3M HEonGPU, and **`6.626 s` (`3.0×` vs `2.191 s` warm)** on 1M OpenFHE CPU (`results/compaction/split_openfhe_1M.json`), where skipping 3 `lm_head` calls removes ~25% of prefill. Thus `TTFT ≈ T × warm` holds on GPU (where `lm_head` is small) and pre-`logits_to_keep`, not on CPU after `logits_to_keep=1`.
+
 ---
 
 ## 7. Engineering decisions: what made it faster, and what each one cost
@@ -646,6 +699,8 @@ Each decision lists: **what**, **why**, **effect** (measured where possible), **
   - Two linear layers can be chained on the server only with a layout repair (7 extra rotate-and-adds for method B). A third layer is impossible [M].
   - Any server-side nonlinear step needs a separate, larger context.
 - **Not explored.** N = 2^13 would halve the ciphertext size and roughly halve the cost of each operation [B; NTT-based operations cost O(N log N) per RNS limb; cite: RNSCKKS18], but give only 4,096 slots. We did not check whether this modulus chain (with key-switching primes) fits the 128-bit bound for 2^13 (log Q ≤ 218 bits [B; cite: HES18, checked online]).
+
+> **[Review correction — §7.1.2 / §8.2 `N = 2^13`]:** Checked directly against OpenFHE 1.6.1.0.24.4: `N = 2^13` is **rejected** at `HEStd_128_classic` with `FIRST_MOD_BITS=60, SCALE_BITS=40` for both `DEPTH=2` and `DEPTH=1` (`RuntimeError`: *"The specified ring dimension (8192) does not comply with HE standards recommendation (16384)"*). So `N = 2^13` is not viable under this modulus/security choice in OpenFHE.
 
 #### 7.1.3 Keep the KV cache and attention on the client
 
@@ -688,6 +743,8 @@ This is the diagonal method of Halevi and Shoup [cite: HS14], generalized to tal
   - Dense outputs: 7 downloads cover 50,257 logits. There is no partial-sum leak: unused rows are zero.
 - **Trade-offs.**
   - **Memory:** `chunks × d_pad` plaintexts. `lm_head` needs 448 (1M, about 240 MiB at 575,616 B), 896 (3M, about 480 MiB) and 1,792 (8M, about 0.96 GiB). Hence the 4 GiB per-layer cap.
+
+> **[Review correction — §7.2.2 / §7.5.2 unit conversion]:** `448 × 575,616 B = 245.9 MiB` (`0.240 GiB` = `257.9 MB` decimal), and `896 × 575,616 B = 491.9 MiB` (`0.480 GiB` = `515.8 MB` decimal). Saying `240 MiB` and `480 MiB` (also in §7.5.2) multiplied `GiB` by `1,000` instead of `1,024`.
   - Its multiplies scale with `d_out × d_pad / S`. It loses for square layers (§2.5).
   - Its rotations run on the *fresh* level-0 ciphertext (more limbs), while method A rotates after the multiply at level 1 [M: level table]. A rotation at level 0 should cost more, because key-switching cost grows with the number of RNS limbs [B; cite: HK20, KPZ21; not measured separately].
 - **Code.** `fhe/matvec.py::PackedLinear.forward` (method B branch).
@@ -713,6 +770,8 @@ This is the diagonal method of Halevi and Shoup [cite: HS14], generalized to tal
 
 - **What.** Keys for shifts 1, 2, …, 4,096 (13 keys). Method A uses shifts up to `d_pad/2`. Method B uses only shift 1.
 - **Effect.** About 27 MB of evaluation keys at N = 2^14, depth 2 [E]. Short key generation: 0.024 s (OpenFHE, Phase 3), about 0.2 s (HEonGPU, including context) [M].
+
+> **[Review correction — §7.2.5]:** Actual measured OpenFHE serialized size of the 13 rotation keys is **`40.91 MB`** (39.01 MiB), not `27 MB` (see §4.14 correction).
 - **Trade-offs.** No arbitrary shifts. A baby-step giant-step method B or hoisted rotations [cite: HS18] would need more keys (§8.3). Compaction doubles the set (§7.5.3).
 
 ### 7.3 Runtime and integration decisions
@@ -795,6 +854,8 @@ This is the diagonal method of Halevi and Shoup [cite: HS14], generalized to tal
 #### 7.4.4 GPU plaintext cache keyed by (depth, scale)
 
 - **What.** `_Plain` keeps the raw weight values and a dictionary of encodings keyed by `(depth, scale)`. The first use at a new depth or scale encodes and caches. The default encoding (depth 0, scale 2^40) is made at registration. A bias added to a level-1 ciphertext at scale 2^80 gets its own cached encoding on first use.
+
+> **[Review correction — §7.4.4 bias `(depth, scale)` example]:** In `fhe/gpu_backend.py` + `fhe/matvec.py`, uncompacted Method A rescales inside `rotate`, so its bias is added at **`depth = 1, scale ≈ 2^40`** (not `2^80`), whereas Method B never rescales products, so its bias is added at **`depth = 0, scale = 2^80`** (not `level 1`). A bias is added at `depth = 1, scale ≈ 2^80` only for a single-chunk compacted Method-A biased layer (e.g., 1M `out_proj`, where `_compact` does 0 merge rotations); multi-chunk compacted Method-A layers add bias at `depth = 2, scale ≈ 2^40`.
 - **Why.** A CKKS plaintext is valid for one level and one scale. Lazy rescaling produces ciphertexts at varying (depth, scale), so the bias must match. Without the cache, each call would re-encode: 0.038 ms instead of 0.0056 ms (§7.3.1).
 - **Effect.** All weights live on the device. The 3M model shows 1,646 MiB of device memory growth after load (this includes the CUDA context, the keys and the 1 GiB pool) [M].
 - **Trade-off.** Extra memory for each additional (depth, scale) variant of a bias.
@@ -854,6 +915,8 @@ These decisions mainly cut the *number of round trips* and the *bytes per token*
 - **Other policies trade weight secrecy for speed.** Any layer kept on the client gives the client that layer's weights:
   - `none`: everything in plaintext on the client. About 1,700× faster than OpenFHE `all` for 1M [D]. No FHE, and no model protection.
   - `attention+fuse_qkv` / `mlp` / `last:2`: 2.6–4.4× lower modeled WAN latency [M/E]. Valid only if part of the model is public (for example, a public base model with private fine-tuned MLPs or last blocks).
+
+> **[Review correction — §7.5.2]:** `2.6–4.4×` holds for 1M (and for `attention+fuse_qkv` / `last:2` on 3M), but **`mlp` on 3M** reduces WAN latency by only **`1.83–1.86×`** (`18.22 → 9.95 s` on GPU), and **`1.60×` on 8M** (`54.79 → 34.33 s`).
 - **Trade-off for untied models.** In a model with a separate unembedding matrix (for example, Llama-3-8B has `tie_word_embeddings: false` [B; cite: Llama3-cfg]), `no_lm_head` would give the client that matrix.
 
 #### 7.5.3 Output compaction (opt-in, `--compact`)
@@ -906,6 +969,11 @@ These decisions mainly cut the *number of round trips* and the *bytes per token*
   - Method-B layers (`lm_head`, and `c_fc` in 33M) are not compacted, because they are already dense.
   - **Side benefit [D]:** the mask zeroes method A's partial-sum slots, so the client no longer sees partial sums of weight rows (§4.11).
 - **Unexplained observation (flag for the report).** For 33M `all+fuse_qkv`, compaction *lowered* the localhost time from 2.488 to 1.926 s (prefill 9.93 → 7.46 s). For `no_lm_head+fuse_qkv` it did not (1.849 → 1.861 s). The difference between the two uncompacted runs (0.64 s) is much larger than `lm_head` should cost: about 1,023 rotations + 7,168 multiplies + 7,168 adds ≈ 0.13 s at HEonGPU op costs [E]. A plausible cause is device memory pressure in the uncompacted `all` run: 16,260 plaintexts plus 3,083 output ciphertexts per token in a 20 GiB pool. This was **not investigated**.
+
+> **[Review correction — §7.5.3]:**
+> - **Rotation keys:** Actual OpenFHE serialized size goes from **`40.91 → 78.67 MB`** (13 → 25 unique keys, since `+4096 ≡ −4096 mod 8192`), not `27 → 54 MB` (see §4.14 correction).
+> - **Net `add` count:** `+(n_chunks − groups)` counts ciphertext-ciphertext merges in `_compact`; on biased layers, `-(n_chunks − groups)` fewer bias `add_plain` calls cancel them so total `counters['add']` is unchanged (see §6.2 correction).
+> - **33M `lm_head` adds:** Method B performs `chunks × (d_pad − 1) = 7 × 1,023 =` **`7,161` adds** (`lm_head` has no bias), not `7,168` (modeled cost remains `~0.13 s`).
 - **Tests.** `tests/test_matvec.py::test_compact_outputs*` checks results *and exact counts* on mock, OpenFHE, HEonGPU and DESILO, including the shape (12,000 × 2): three chunks with `d_pad = 2`, so more chunks than `d_pad`, which gives two merged ciphertexts. Mock tests with 8 slots cover partial last groups. `compare.py --compact` passes on HEonGPU (1M, 3M) and DESILO (1M).
 
 ### 7.6 The network model, and how the bottleneck moves
@@ -939,6 +1007,8 @@ Bytes are ciphertext counts × OpenFHE serialized sizes (1,049,681 B up; 787,743
 | Transfer (MB / 12.5 MB/s) | 52.96 s (661.9 MB) | 5.23 s (65.3 MB) |
 | **Total** | **54.79 s** | **6.58 s** |
 
+> **[Review correction — §7.6 rounding]:** `34.64 + 30.74 = 65.38 MB`, which rounds to **`65.4 MB`** (not `65.3 MB`; transfer time `5.23 s` and total `6.58 s` are unchanged).
+
 **What dominates after compaction.** Under 8M `all` with compaction, the upload (51.4 MB) is 62.6% of the remaining traffic [D]. The upload is the next thing to attack (§8.3).
 
 **Conclusion for the report.** On the CPU, compute and network matter about equally on a LAN. Once the GPU makes compute about 65× cheaper, the protocol becomes network-bound. From then on, *bytes and round trips are the cost metric*, not FLOPs. QKV fusion (round trips, upload) and compaction (download) were built for this reason.
@@ -962,6 +1032,12 @@ Memory decisions:
 - **Light plaintexts (DESILO)**: 10× smaller weights (§7.4.5).
 - **One live rotation in method B** (§7.2.4).
 - **Compaction** reduces bias plaintexts (one per merged group): 3,136 → 2,632 for 8M.
+
+> **[Review correction — §7.7 compaction plaintext counts]:** Compaction also adds **one mask plaintext per compacted Method-A layer** (+48 for 1M/3M/8M, +20 for 33M), and the 1M and 3M counts *were* measured in `results/compaction/split_gpu_{1M,3M}_compact.json` (so those `—` cells can be filled in):
+> - **1M `all`:** `552 →` **`584`** (**+32**, because +48 masks exceed −16 saved biases).
+> - **3M `all`:** `1,232 →` **`1,160`** (−72: +48 masks, −120 biases).
+> - **8M `all`:** `3,136 → 2,632` (−504: +48 masks, −552 biases).
+> - **33M `all+fuse_qkv`:** `16,260 → 14,368` (−1,892: +20 masks, −1,912 biases).
 - **The `no_lm_head` policy** removes 448–7,168 plaintexts (the 33M `lm_head` alone is 7,168 plaintexts, about 2.8 GB at 393 KB each [D]).
 
 ### 7.8 Accuracy cost of each speed decision
@@ -975,6 +1051,8 @@ Memory decisions:
 | Compaction | Matvec error up to 3.2e-7 (tolerance 1e-6). End-to-end logits unchanged in order. | [M] |
 | DESILO (larger modulus preset) | 5.0e-5 / 5.5e-5 max logit error, close to OpenFHE | [M] |
 | All of the above | **Every** measured step remained certified (max err/(gap/2) ≤ 9.7e-3, a margin of more than 100×) | [M] §5.4 |
+
+> **[Review correction — §7.8 "HEonGPU instead of OpenFHE" row]:** `1.7e-4–2.1e-4 vs 4e-5` compares HEonGPU **1M** against OpenFHE **3M**. Comparing the same model in `results/verification_*.md`: on **1M**, OpenFHE is `6.4e-5` (vs HF) / `4.8e-5` (vs NumPy) vs HEonGPU `2.0e-4` / `2.1e-4` (**3.1× / 4.4×**); on **3M**, OpenFHE is `4.8e-5` / `1.9e-5` vs HEonGPU `1.1e-4` / `1.1e-4` (**2.3× / 5.7×**); on **8M**, HEonGPU max error is `5.3e-5`.
 
 The speed decisions cost accuracy only on HEonGPU, and the certified-margin verification shows the cost is harmless at these model sizes. The lesson for the report: a faster backend must be re-verified, not assumed equivalent, even at the "same" nominal parameters.
 
@@ -1026,6 +1104,8 @@ From the CPU baseline to the best GPU configuration: about 70× on localhost [D]
 - **Counts are exact and asserted.** Rotations, multiplies, encryptions and decryptions per call are checked against the cost model in the tests. Mock counts are asserted equal to OpenFHE counts in the prefill experiment.
 - **Repeatability of errors.** CKKS noise is random. Two runs of the same float64 comparison gave 1.4e-5 and 2.3e-5 [M].
 
+> **[Review correction — §7.11 provenance]:** Only the `2.25e-5` (`2.3e-5`) run is saved in `results/ckks_analysis.md` and `results/ckks_part_error.md`; `1.4e-5` appears only in `report/ckks_vs_plaintext.md` prose from an earlier overwritten run with no saved result artifact.
+
 ---
 
 ## 8. Negative results, rejected designs, and future engineering
@@ -1050,9 +1130,16 @@ From the CPU baseline to the best GPU configuration: about 70× on localhost [D]
 | Eager rescale on HEonGPU | 1.15–1.17× slower per token | Replaced by lazy rescale | `results/gpu_*.md` |
 | DESILO `decode_to_pytorch_tensor` (decode on the GPU) | Not tried | Needs a CUDA PyTorch build; the project keeps the CPU wheel | `report/gpu.md` |
 
+> **[Review correction — §8.1 table]:**
+> - **Fused MLP:** Same degree-7 vs degree-15–31 mismatch as §4.6 — `5.1–7.8×` (degrees 7–31) corresponds to break-even RTT **`378–625 ms`**, whereas `430–625 ms` is for degrees 15–31 (`5.7–7.8×`).
+> - **Server-side softmax:** `1.5–2.6 s` per head was measured on a **heavily loaded CPU** (load ~26), unlike the quiet-CPU numbers in the Fused MLP and `q·Kᵀ` rows.
+> - **Hoisted rotations:** `0.159 vs 0.248 ms` mixes sources — `results/gpu_1M.md` (cited in the Source column) gives `0.1589 vs 0.2469 ms` (`0.247 ms`); `0.2480 ms` is from `results/gpu_3M.md`.
+
 ### 8.2 Knobs not explored
 
 - **N = 2^13** (§7.1.2): a possible ~2× per-operation saving if the chain fits the 128-bit bound. Half the slots.
+
+> **[Review correction — §8.2]:** Tested directly in OpenFHE 1.6.1.0.24.4: `N = 2^13` does **not** fit the 128-bit classical bound for this modulus chain (rejected even at `DEPTH=1`; see §7.1.2 correction).
 - **Scale 35 bits** with a shorter modulus chain: smaller ciphertexts. Accuracy is projected to be borderline for near-ties [E].
 - **A GPU-calibrated cost model**: calibrate `ROT_MS` and `MULT_MS` per backend instead of using the CPU numbers. It would change only the 33M `c_proj` choice, and only marginally [E].
 - **Equal-parameter noise comparison** of HEonGPU and OpenFHE (key-switching primes, noise distribution).
@@ -1144,6 +1231,10 @@ uv run --locked python -m experiments.server_nonlinear --exp all
 uv run --locked python demo.py --prompt "Once upon a time" --max-new-tokens 10 --server-view
 uv run --locked python demo.py --backend gpu --model roneneldan/TinyStories-3M --split no_lm_head --fuse-qkv --compact
 ```
+
+> **[Review correction — Appendix A]:**
+> - The GPU demo command and the GPU `scripts/verify.py` command require `--extra gpu` (i.e., `uv run --locked --extra gpu python ...`) to include `heongpu`/`desilofhe`.
+> - The OpenFHE `bench_split.py` command that generated `results/split_openfhe_1M.md` also included `no_lm_head+fuse_qkv` in `--policies`.
 
 ## Appendix B. Where each part lives in the code
 
@@ -1315,6 +1406,8 @@ uv run --locked python demo.py --backend gpu --model roneneldan/TinyStories-3M -
 
 - **HE standard bounds (HES18).** The values 218 (N = 2^13) and 438 (N = 2^14) are the 128-bit *classical* bounds, and they were checked. The draft does not give the post-quantum bounds. If the final report needs them, take them from the standard's tables.
 - **"OpenFHE refuses non-compliant parameters" (§4.3)** is from memory. Before stating it, check OpenFHE's parameter-generation code or docs, or soften the claim to "OpenFHE selects parameters for the requested security level."
+
+> **[Review correction — Appendix E.8]:** Now verified directly against OpenFHE 1.6.1.0.24.4 (`ParamsGenCKKSRNSInternal()` throws `RuntimeError` when the requested `RingDim` does not comply with the HE standards recommendation for `HEStd_128_classic`; see §4.3 correction).
 - **Odin26 vs `PLAN.md`.** `PLAN.md` calls the system "Themis" and cites arXiv 2609.12378v3. The current arXiv abstract calls it "Odin". Use the arXiv title and the name Odin. A separate THEMIS paper on encrypted transformer inference also appears to exist (IACR ePrint 2026/2264, seen only in a search snippet, not checked). Do not confuse the two.
 - **BumbleBee25 ePrint number** was not confirmed. Cite NDSS 2025.
 - **FIDES25 authors** were not checked. Copy them from the arXiv page.
