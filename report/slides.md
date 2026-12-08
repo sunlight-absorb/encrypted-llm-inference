@@ -70,4 +70,4 @@ How does attention cost change as the context grows? On the single-token LFM run
 - Open a terminal in the project directory. Cache the model before the talk.
 - Record the **OpenFHE** command from the live slide in a terminal at least 110 columns wide, so the two panels sit side by side. Capture the finished generated tokens and the server's "Information the server knows" section.
 - Play the recording back. Keep it available offline as the backup for the live command.
-- Assemble the deck from these headings. Use the diagram and measured results from [RESULTS.md](RESULTS.md); move detail into speaker notes as needed.
+- Assemble the deck from these headings. Use the diagram and measured results from [RESULTS.md](../RESULTS.md); move detail into speaker notes as needed.

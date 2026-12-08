@@ -1,6 +1,6 @@
 # Moving Non-Linear and ct × ct Transformer Ops to the CKKS Server
 
-This note analyzes prototyping non-linear activations (`GELU`, `Softmax`, `LayerNorm`) and ciphertext × ciphertext attention (`q · K^T`) on the CKKS server for `roneneldan/TinyStories-1M`, and compares against the repository's current linear-only server split. All measured numbers are recorded in [server_nonlinear.md](../results/server_nonlinear.md) and reproduced by `uv run --locked python -m experiments.server_nonlinear --exp all`.
+This note analyzes prototyping non-linear activations (`GELU`, `Softmax`, `LayerNorm`) and ciphertext × ciphertext attention (`q · K^T`) on the CKKS server for `roneneldan/TinyStories-1M`, and compares against the repository's current linear-only server split. All measured numbers are recorded in [server_nonlinear.md](../results/server_nonlinear.md) and reproduced by `uv run --locked python -m experiments.server_nonlinear --exp all`. For the experiment options, see [`../docs/experiments.md`](../docs/experiments.md).
 
 ---
 

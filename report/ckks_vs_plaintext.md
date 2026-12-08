@@ -315,7 +315,7 @@ Also note that the client sees the decrypted output of each linear layer, which 
 
 ## Reproduce
 
-Run one section with `uv run --locked python -m experiments.ckks_report <name>`. The names are `analysis`, `levels`, `error`, `prefill` and `attention`. Run the tests with `uv run --locked pytest -q tests/test_ckks_analysis.py`. Each section writes `results/ckks_part_<name>.md`, and `results/ckks_analysis.md` joins them.
+The commands that regenerate `results/ckks_*.md` are in [`../docs/experiments.md`](../docs/experiments.md).
 
 ## What did not work or is not measured
 

@@ -1,13 +1,13 @@
 # Extension report
 
-This report extends the client-aided CKKS TinyStories project (copied from `../final_project`, baseline commit `32a6d47`). It answers four questions:
+This report extends the client-aided CKKS TinyStories project (copied from `../final_project`, baseline commit `32a6d47`; see [baseline.md](baseline.md)). It answers four questions:
 
 - (a) Can a GPU make encrypted inference fast?
 - (b) Which transformer layers should run on the server, and how does the split change token speed?
 - (c) How do we confirm that the encrypted pipeline gives the same output as a reference TinyStories implementation?
 - (d) What changes at the computational level under CKKS, compared with plaintext inference?
 
-Each section links to a detailed document in `docs/` and to raw measurements in `results/`. All numbers below come from those files. Unless a row says otherwise, timings were measured serially on an idle machine: Ryzen 7 7800X3D (8 cores), RTX 4090, OpenFHE 1.6.1 on the CPU, HEonGPU 0.1.0 and DESILO 2.2.0 on the GPU.
+Each section links to a detailed document in this directory and to raw measurements in `../results/`. All numbers below come from those files. Unless a row says otherwise, timings were measured serially on an idle machine: Ryzen 7 7800X3D (8 cores), RTX 4090, OpenFHE 1.6.1 on the CPU, HEonGPU 0.1.0 and DESILO 2.2.0 on the GPU.
 
 ## How the system works
 
@@ -25,31 +25,15 @@ sequenceDiagram
     end
 ```
 
-## Quick start
+## New features
 
-```sh
-uv sync --locked --extra gpu
-uv run --locked python demo.py --backend gpu --model roneneldan/TinyStories-3M --split no_lm_head --fuse-qkv --compact
-uv run --locked python scripts/verify.py --backend gpu --model roneneldan/TinyStories-1M --tokens 20 --out results/verification_gpu_1M
-uv run --locked python scripts/bench_split.py --backend gpu --model roneneldan/TinyStories-8M --policies all,no_lm_head+fuse_qkv --tokens 10 --compact
-uv run --locked pytest -q tests
-```
-
-New options:
-
-| Option | Effect |
-| --- | --- |
-| `--backend gpu` | HEonGPU CKKS on CUDA. It uses the same parameters as OpenFHE: N = 2^14, depth 2, 40-bit scale, 128-bit security. |
-| `--backend gpu-desilo` | DESILO FHE on CUDA. Its parameter preset differs from OpenFHE. |
-| `--split POLICY` | Selects the encrypted layers: `all`, `none`, `attention`, `mlp`, `lm_head`, `no_lm_head`, `first:K`, `last:K`, or a list of roles. |
-| `--fuse-qkv` | Encrypts the shared q/k/v input once and uses one round trip for the three layers. |
-| `--compact` | The server packs method-A outputs into fewer ciphertexts before the client downloads them. |
+The extension adds two GPU backends (`--backend gpu`, `--backend gpu-desilo`), configurable client/server splits (`--split`, `--fuse-qkv`), output compaction (`--compact`) and a verification suite (`scripts/verify.py`). For commands and options, see [`../docs/`](../docs/README.md).
 
 `stream_tokens` now projects only the last prompt position onto the vocabulary (`logits_to_keep=1`), so prefill no longer runs `lm_head` once per prompt position.
 
 ## (a) GPU acceleration
 
-Details: [docs/gpu.md](docs/gpu.md). Data: [results/gpu_1M.md](results/gpu_1M.md), [results/gpu_3M.md](results/gpu_3M.md), [results/compaction.md](results/compaction.md).
+Details: [gpu.md](gpu.md). Data: [results/gpu_1M.md](../results/gpu_1M.md), [results/gpu_3M.md](../results/gpu_3M.md), [results/compaction.md](../results/compaction.md).
 
 The CPU baseline used OpenFHE, and OpenFHE has no GPU path in its Python wheel. We added two GPU backends behind the same `Backend` protocol. **HEonGPU** (`gpu`) accepts the exact OpenFHE parameters. **DESILO** (`gpu-desilo`) uses its own parameter preset.
 
@@ -89,7 +73,7 @@ What we learned:
 
 ## (b) What to split between client and server
 
-Details: [docs/split.md](docs/split.md) (linear-layer split, fusion, network model) and [docs/server_nonlinear.md](docs/server_nonlinear.md) (server-side nonlinear prototypes). Data: `results/split_*.md`, [results/server_nonlinear.md](results/server_nonlinear.md).
+Details: [split.md](split.md) (linear-layer split, fusion, network model) and [server_nonlinear.md](server_nonlinear.md) (server-side nonlinear prototypes). Data: `results/split_*.md`, [results/server_nonlinear.md](../results/server_nonlinear.md).
 
 ### Layer types under CKKS
 
@@ -125,7 +109,7 @@ Findings:
 
 ## (c) Confirming that the encrypted output matches a reference
 
-Details: [docs/verification.md](docs/verification.md). Code: `verify/`, `scripts/verify.py`, `tests/test_verification.py`.
+Details: [verification.md](verification.md). Code: `verify/`, `scripts/verify.py`, `tests/test_verification.py`.
 
 CKKS is approximate, so bit-identical logits are impossible. The verifier uses this definition of "identical":
 
@@ -145,11 +129,11 @@ CKKS is approximate, so bit-identical logits are impossible. The verifier uses t
 
 A negative test injects a perturbation larger than the gap into one layer. The verifier detects it, and the layer trace locates the faulty layer. Against a *malicious* server, `verify/integrity.py` has two proofs of concept, tested on the mock backend: Freivalds-style checks with a commitment `U = R·W` from the model owner (about 93 KB for 3M, negligible client compute), and indistinguishable known-answer challenge queries.
 
-Error attribution ([docs/ckks_vs_plaintext.md](docs/ckks_vs_plaintext.md) §2): most of the reported ~4e-5 logit difference comes from float32 versus float64 arithmetic. Two plaintext models that differ only in float width differ by 5.6e-5. CKKS alone, with float64 everywhere, contributes about 1.4e-5 to 2.3e-5.
+Error attribution ([ckks_vs_plaintext.md](ckks_vs_plaintext.md) §2): most of the reported ~4e-5 logit difference comes from float32 versus float64 arithmetic. Two plaintext models that differ only in float width differ by 5.6e-5. CKKS alone, with float64 everywhere, contributes about 1.4e-5 to 2.3e-5.
 
 ## (d) What changes at the computational level under CKKS
 
-Details: [docs/ckks_vs_plaintext.md](docs/ckks_vs_plaintext.md). Data: `results/ckks_*.md`. Experiments: `experiments/ckks_*.py`.
+Details: [ckks_vs_plaintext.md](ckks_vs_plaintext.md). Data: `results/ckks_*.md`. Experiments: `experiments/ckks_*.py`.
 
 | Topic | Plaintext inference | CKKS (this design) |
 | --- | --- | --- |
@@ -177,7 +161,7 @@ Details: [docs/ckks_vs_plaintext.md](docs/ckks_vs_plaintext.md). Data: `results/
 | (b) split policies, QKV fusion, network model | agy-task `split` | Gemini 4 Neon (High) |
 | (b) server-side nonlinear prototypes | agy-task `nonlinear` | Gemini 4 Neon (High) |
 | (c) verification suite | agy-task `verify` | Gemini 4 Neon (High) |
-| refresh of `docs/split.md` with the final numbers | agy-task `splitdoc` | Gemini 4 Hydrogen (High) |
+| refresh of the split document (then `docs/split.md`, now `report/split.md`) with the final numbers | agy-task `splitdoc` | Gemini 4 Hydrogen (High) |
 | (a) GPU backends, output compaction | omp task `GpuBackend` | the omp task role (switched to Claude Sonnet 5.5 during the run) |
 | (d) CKKS analysis | omp task `CkksAnalysis` | first pass on the omp default task model (GPT-6.1), deepening pass on Claude Sonnet 5.5 |
 | planning, review, merges, serial reruns, `logits_to_keep`, 8M/33M runs, this report | lead | Claude Opus 5.5 |
